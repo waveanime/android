@@ -1,6 +1,5 @@
 package com.waveanime.ui.navigation
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.waveanime.data.api.ApiClient
@@ -11,7 +10,9 @@ import kotlinx.coroutines.launch
 
 @OptIn(FlowPreview::class)
 class SearchViewModel : ViewModel() {
-    val query = MutableStateFlow("")
+
+    private val _query = MutableStateFlow("")
+    val query = _query.asStateFlow()
 
     private val _results = MutableStateFlow<List<SearchAnimeItem>>(emptyList())
     val results = _results.asStateFlow()
@@ -21,20 +22,19 @@ class SearchViewModel : ViewModel() {
 
     init {
         viewModelScope.launch {
-            query
+            _query
                 .debounce(300)
                 .distinctUntilChanged()
-                .collectLatest { text ->
-                    if (text.isBlank()) {
+                .collectLatest { q ->
+                    if (q.isBlank()) {
                         _results.value = emptyList()
                         _isLoading.value = false
                     } else {
                         _isLoading.value = true
                         try {
-                            val items = ApiClient.searchSeries(text.trim())
-                            _results.value = items
-                        } catch (e: Exception) {
-                            Log.e("SearchViewModel", "Erreur recherche: ${e.message}", e)
+                            // Utilise getSeries avec le paramètre query
+                            _results.value = ApiClient.getSeries(query = q.trim())
+                        } catch (_: Exception) {
                             _results.value = emptyList()
                         } finally {
                             _isLoading.value = false
@@ -45,6 +45,6 @@ class SearchViewModel : ViewModel() {
     }
 
     fun onQueryChange(newQuery: String) {
-        query.value = newQuery
+        _query.value = newQuery
     }
 }

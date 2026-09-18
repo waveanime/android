@@ -7,17 +7,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,10 +27,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.waveanime.data.model.*
 import com.waveanime.data.util.MediaUrl
-import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
+    onAnimeClick: (String) -> Unit,
+    onEpisodeClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel()
 ) {
@@ -44,7 +40,6 @@ fun HomeScreen(
     Box(modifier = modifier.fillMaxSize()) {
         when (val uiState = state) {
             is HomeUiState.Loading -> {
-                // 1. Loading moderne Shimmer MD3 Expressive
                 HomeSkeletonLoading()
             }
             is HomeUiState.Error -> {
@@ -60,14 +55,22 @@ fun HomeScreen(
                 }
             }
             is HomeUiState.Success -> {
-                HomeContent(data = uiState.data)
+                HomeContent(
+                    data = uiState.data,
+                    onAnimeClick = onAnimeClick,
+                    onEpisodeClick = onEpisodeClick
+                )
             }
         }
     }
 }
 
 @Composable
-private fun HomeContent(data: HomeResponse) {
+private fun HomeContent(
+    data: HomeResponse,
+    onAnimeClick: (String) -> Unit,
+    onEpisodeClick: (String) -> Unit
+) {
     val s = data.selections
     val seasonTitle = buildString {
         append("Aperçu de la saison ")
@@ -81,7 +84,12 @@ private fun HomeContent(data: HomeResponse) {
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         if (data.heroes.isNotEmpty()) {
-            item { HeroCarousel(heroes = data.heroes) }
+            item {
+                HeroCarousel(
+                    heroes = data.heroes,
+                    onHeroClick = { onAnimeClick(it.id) }
+                )
+            }
         }
 
         if (s.resumes.isNotEmpty()) {
@@ -92,7 +100,10 @@ private fun HomeContent(data: HomeResponse) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(s.resumes, key = { it.id }) { item ->
-                            ResumeCard(item = item)
+                            ResumeCard(
+                                item = item,
+                                onClick = { onEpisodeClick(item.id) }
+                            )
                         }
                     }
                 }
@@ -107,7 +118,10 @@ private fun HomeContent(data: HomeResponse) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(s.releasedEpisodes, key = { it.id }) { item ->
-                            ReleasedEpisodeCard(item = item)
+                            ReleasedEpisodeCard(
+                                item = item,
+                                onClick = { onEpisodeClick(item.id) }
+                            )
                         }
                     }
                 }
@@ -117,7 +131,7 @@ private fun HomeContent(data: HomeResponse) {
         if (s.currentSeason.isNotEmpty()) {
             item {
                 Section(title = seasonTitle) {
-                    AnimePosterRow(items = s.currentSeason)
+                    AnimePosterRow(items = s.currentSeason, onAnimeClick = onAnimeClick)
                 }
             }
         }
@@ -125,7 +139,7 @@ private fun HomeContent(data: HomeResponse) {
         if (s.news.isNotEmpty()) {
             item {
                 Section(title = "Les nouveautés") {
-                    AnimePosterRow(items = s.news)
+                    AnimePosterRow(items = s.news, onAnimeClick = onAnimeClick)
                 }
             }
         }
@@ -133,7 +147,7 @@ private fun HomeContent(data: HomeResponse) {
         if (s.suggested.isNotEmpty()) {
             item {
                 Section(title = "Vous aimerez peut-être...") {
-                    AnimePosterRow(items = s.suggested)
+                    AnimePosterRow(items = s.suggested, onAnimeClick = onAnimeClick)
                 }
             }
         }
@@ -141,7 +155,7 @@ private fun HomeContent(data: HomeResponse) {
         if (s.populars.isNotEmpty()) {
             item {
                 Section(title = "Les plus populaires") {
-                    AnimePosterRow(items = s.populars)
+                    AnimePosterRow(items = s.populars, onAnimeClick = onAnimeClick)
                 }
             }
         }
@@ -149,7 +163,7 @@ private fun HomeContent(data: HomeResponse) {
         if (s.kais.isNotEmpty()) {
             item {
                 Section(title = "Par des fans pour les fans") {
-                    AnimePosterRow(items = s.kais)
+                    AnimePosterRow(items = s.kais, onAnimeClick = onAnimeClick)
                 }
             }
         }
@@ -157,156 +171,12 @@ private fun HomeContent(data: HomeResponse) {
         if (s.movies.isNotEmpty()) {
             item {
                 Section(title = "L'animation sur grand écran") {
-                    AnimePosterRow(items = s.movies)
+                    AnimePosterRow(items = s.movies, onAnimeClick = onAnimeClick)
                 }
             }
         }
     }
 }
-
-// -------------------------------------------------------------------------
-// HERO AVEC AUTO-SWIPE (5 SECONDES)
-// -------------------------------------------------------------------------
-
-@Composable
-private fun HeroCarousel(heroes: List<HeroItem>) {
-    val pagerState = rememberPagerState(pageCount = { heroes.size })
-
-    // 2. Auto-Swipe toutes les 5s (sauf si l'utilisateur touche l'écran)
-    LaunchedEffect(pagerState.pageCount) {
-        while (true) {
-            delay(5000)
-            if (!pagerState.isScrollInProgress && heroes.isNotEmpty()) {
-                val nextPage = (pagerState.currentPage + 1) % heroes.size
-                pagerState.animateScrollToPage(nextPage)
-            }
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(520.dp)
-        ) { page ->
-            val hero = heroes[page]
-            Box(modifier = Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = MediaUrl.poster(hero.id),
-                    contentDescription = hero.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                // Dégradé en haut
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp)
-                        .align(Alignment.TopCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.75f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-
-                // Dégradé en bas
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(280.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
-                                    MaterialTheme.colorScheme.surface
-                                )
-                            )
-                        )
-                )
-
-                // Textes Hero
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = hero.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Black,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    if (hero.genres.isNotEmpty()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            hero.genres.take(3).forEach { genre ->
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = genre.name,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    hero.synopsis?.takeIf { it.isNotBlank() }?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        // Indicateurs Pager
-        Row(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            repeat(pagerState.pageCount) { index ->
-                val isSelected = pagerState.currentPage == index
-                Box(
-                    modifier = Modifier
-                        .height(4.dp)
-                        .width(if (isSelected) 22.dp else 6.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outlineVariant
-                        )
-                )
-            }
-        }
-    }
-}
-
-// -------------------------------------------------------------------------
-// CHARGEMENT EXPRESSIVE SHIMMER SKELETON
-// -------------------------------------------------------------------------
 
 @Composable
 private fun HomeSkeletonLoading() {
@@ -335,15 +205,12 @@ private fun HomeSkeletonLoading() {
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // Hero Skeleton
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(480.dp)
                 .background(shimmerBrush)
         )
-
-        // Titre de section Skeleton
         Box(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
@@ -352,8 +219,6 @@ private fun HomeSkeletonLoading() {
                 .clip(RoundedCornerShape(6.dp))
                 .background(shimmerBrush)
         )
-
-        // Ligne de cartes Skeleton
         Row(
             modifier = Modifier.padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -371,10 +236,6 @@ private fun HomeSkeletonLoading() {
     }
 }
 
-// -------------------------------------------------------------------------
-// COMPOSANTS DE SECTION & CARTES
-// -------------------------------------------------------------------------
-
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -389,11 +250,11 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ResumeCard(item: ResumeItem) {
+private fun ResumeCard(item: ResumeItem, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .width(220.dp)
-            .clickable { },
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
@@ -441,11 +302,11 @@ private fun ResumeCard(item: ResumeItem) {
 }
 
 @Composable
-private fun ReleasedEpisodeCard(item: ReleasedEpisodeItem) {
+private fun ReleasedEpisodeCard(item: ReleasedEpisodeItem, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .width(200.dp)
-            .clickable { },
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
@@ -495,23 +356,26 @@ private fun ReleasedEpisodeCard(item: ReleasedEpisodeItem) {
 }
 
 @Composable
-private fun AnimePosterRow(items: List<AnimeItem>) {
+private fun AnimePosterRow(
+    items: List<AnimeItem>,
+    onAnimeClick: (String) -> Unit
+) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(items, key = { it.id }) { item ->
-            AnimePosterCard(item = item)
+            AnimePosterCard(item = item, onClick = { onAnimeClick(item.id) })
         }
     }
 }
 
 @Composable
-private fun AnimePosterCard(item: AnimeItem) {
+private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .width(125.dp)
-            .clickable { },
+            .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Card(
