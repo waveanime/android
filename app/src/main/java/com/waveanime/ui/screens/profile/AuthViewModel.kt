@@ -32,6 +32,7 @@ sealed interface RemoteLoginState {
 
 sealed interface RemoteApproveState {
     data object Idle : RemoteApproveState
+    data object ManualEntry : RemoteApproveState
     data object Loading : RemoteApproveState
     data class ReadyToApprove(val code: String, val meta: RemoteClaimMeta?) : RemoteApproveState
     data object Approved : RemoteApproveState
@@ -227,6 +228,10 @@ class AuthViewModel : ViewModel() {
 
     fun resetRemoteApproveState() {
         _remoteApproveState.value = RemoteApproveState.Idle
+    }
+
+    fun openManualRemoteEntry() {
+        _remoteApproveState.value = RemoteApproveState.ManualEntry
     }
 
     fun reportRemoteApproveError(message: String) {

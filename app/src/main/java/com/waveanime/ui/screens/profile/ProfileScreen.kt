@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -28,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -38,15 +40,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.waveanime.BuildConfig
 import com.waveanime.data.model.UpdatePreferencesRequest
 import com.waveanime.data.model.UserPreferences
 import com.waveanime.data.model.UserProfile
 import com.waveanime.data.model.UserSession
-import com.waveanime.data.model.extractRemoteActivationCode
 import com.waveanime.data.util.DateFormatters
 import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.util.rememberIsTv
@@ -60,6 +58,7 @@ private const val REPO_GITHUB_URL = "https://github.com/waveanime/android"
 fun ProfileScreen(
     authViewModel: AuthViewModel,
     onOpenDiscordLogin: () -> Unit,
+    onOpenQrScanner: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by authViewModel.uiState.collectAsState()
@@ -125,8 +124,7 @@ fun ProfileScreen(
                     onClaimRemoteCode = { authViewModel.claimRemoteCode(it) },
                     onApproveRemoteCode = { authViewModel.approveRemoteCode(it) },
                     onCancelRemoteCode = { authViewModel.cancelRemoteCode(it) },
-                    onResetRemoteApprove = { authViewModel.resetRemoteApproveState() },
-                    onReportRemoteApproveError = { authViewModel.reportRemoteApproveError(it) },
+                    onOpenQrScanner = onOpenQrScanner,
                     onLogout = { authViewModel.logout() }
                 )
             }
@@ -304,6 +302,24 @@ private fun RemoteLoginBlock(
                 } else {
                     remoteState.code
                 }
+                val qrBitmap = remember(remoteState.code) {
+                    generateQrBitmap("https://waveanime.fr/activate?code=${remoteState.code}", 320)
+                }
+                if (qrBitmap != null) {
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.size(172.dp)
+                    ) {
+                        Image(
+                            bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = "QR code d'activation",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(10.dp)
+                        )
+                    }
+                }
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(20.dp),
@@ -316,11 +332,11 @@ private fun RemoteLoginBlock(
                         letterSpacing = 4.sp,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 18.dp, horizontal = 16.dp)
+                        modifier = Modifier.padding(vertical = 14.dp, horizontal = 16.dp)
                     )
                 }
                 Text(
-                    text = "Ouvre WaveAnime sur ton téléphone (Toi → Connecter un appareil) ou waveanime.fr/activate et saisis ce code.",
+                    text = "Scanne ce QR code depuis WaveAnime Mobile (Toi → Connecter un appareil) ou saisis le code sur waveanime.fr/activate.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -403,14 +419,12 @@ private fun SignedInSettingsContent(
     onClaimRemoteCode: (String) -> Unit,
     onApproveRemoteCode: (String) -> Unit,
     onCancelRemoteCode: (String?) -> Unit,
-    onResetRemoteApprove: () -> Unit,
-    onReportRemoteApproveError: (String) -> Unit,
+    onOpenQrScanner: () -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showSessionsSheet by remember { mutableStateOf(false) }
-    var showPairDeviceDialog by remember { mutableStateOf(false) }
 
     val prefs = user.preferences ?: UserPreferences()
     val refreshState = rememberPullToRefreshState()
@@ -645,10 +659,7 @@ private fun SignedInSettingsContent(
                             iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
                             title = "Connecter un appareil",
                             subtitle = "Scanne un QR code ou saisis le code à 6 chiffres",
-                            onClick = {
-                                onResetRemoteApprove()
-                                showPairDeviceDialog = true
-                            }
+                            onClick = onOpenQrScanner
                         )
                     }
 
@@ -812,23 +823,14 @@ private fun SignedInSettingsContent(
         }
     }
 
-    // --- Pair Remote Device Dialog (QR Code Scanner primary + Manual 6-digit fallback) ---
-    if (showPairDeviceDialog) {
+    // --- Pair Remote Device Dialog (auto-opens after QR scan or when choosing manual code entry) ---
+    if (remoteApproveState !is RemoteApproveState.Idle) {
         PairRemoteDeviceDialog(
             state = remoteApproveState,
-            onLaunchQrScan = {
-                launchQrCodeScanner(
-                    context = context,
-                    onCodeScanned = { code -> onClaimRemoteCode(code) },
-                    onError = { msg -> onReportRemoteApproveError(msg) }
-                )
-            },
+            onLaunchQrScan = onOpenQrScanner,
             onClaim = onClaimRemoteCode,
             onApprove = onApproveRemoteCode,
-            onDismiss = { activeCode ->
-                onCancelRemoteCode(activeCode)
-                showPairDeviceDialog = false
-            }
+            onDismiss = { activeCode -> onCancelRemoteCode(activeCode) }
         )
     }
 
@@ -1269,7 +1271,6 @@ private fun PairRemoteDeviceDialog(
     onDismiss: (String?) -> Unit
 ) {
     var codeInput by remember { mutableStateOf("") }
-    var showManualInput by remember { mutableStateOf(false) }
     val activeClaimedCode = (state as? RemoteApproveState.ReadyToApprove)?.code
 
     AlertDialog(
@@ -1283,61 +1284,40 @@ private fun PairRemoteDeviceDialog(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 when (state) {
-                    is RemoteApproveState.Idle, is RemoteApproveState.Error -> {
+                    is RemoteApproveState.Idle, is RemoteApproveState.ManualEntry, is RemoteApproveState.Error -> {
                         Text(
-                            text = "Scanne le QR code affiché sur l'écran à connecter ou saisis le code à 6 chiffres manuellement.",
+                            text = "Entre le code à 6 chiffres affiché sur l'écran à connecter.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
 
-                        Button(
-                            onClick = onLaunchQrScan,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
+                        OutlinedTextField(
+                            value = codeInput,
+                            onValueChange = { input ->
+                                codeInput = input.filter { it.isDigit() }.take(6)
+                            },
+                            label = { Text("Code à 6 chiffres") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { if (codeInput.length == 6) onClaim(codeInput) }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        TextButton(onClick = onLaunchQrScan) {
                             Icon(
                                 imageVector = Icons.Rounded.QrCodeScanner,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Scanner un QR code",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        if (!showManualInput) {
-                            TextButton(onClick = { showManualInput = true }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Keyboard,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Saisir le code manuellement")
-                            }
-                        } else {
-                            OutlinedTextField(
-                                value = codeInput,
-                                onValueChange = { input ->
-                                    codeInput = input.filter { it.isDigit() }.take(6)
-                                },
-                                label = { Text("Code à 6 chiffres") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number,
-                                    imeAction = ImeAction.Done
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onDone = { if (codeInput.length == 6) onClaim(codeInput) }
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Scanner un QR code")
                         }
 
                         if (state is RemoteApproveState.Error) {
@@ -1413,15 +1393,13 @@ private fun PairRemoteDeviceDialog(
         },
         confirmButton = {
             when (state) {
-                is RemoteApproveState.Idle, is RemoteApproveState.Error -> {
-                    if (showManualInput) {
-                        Button(
-                            onClick = { onClaim(codeInput) },
-                            enabled = codeInput.length == 6,
-                            shape = CircleShape
-                        ) {
-                            Text("Continuer")
-                        }
+                is RemoteApproveState.Idle, is RemoteApproveState.ManualEntry, is RemoteApproveState.Error -> {
+                    Button(
+                        onClick = { onClaim(codeInput) },
+                        enabled = codeInput.length == 6,
+                        shape = CircleShape
+                    ) {
+                        Text("Continuer")
                     }
                 }
 
@@ -1454,35 +1432,6 @@ private fun PairRemoteDeviceDialog(
             }
         }
     )
-}
-
-private fun launchQrCodeScanner(
-    context: Context,
-    onCodeScanned: (String) -> Unit,
-    onError: (String) -> Unit
-) {
-    val options = GmsBarcodeScannerOptions.Builder()
-        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-        .enableAutoZoom()
-        .build()
-
-    try {
-        GmsBarcodeScanning.getClient(context, options)
-            .startScan()
-            .addOnSuccessListener { barcode ->
-                val extracted = extractRemoteActivationCode(barcode.rawValue)
-                if (extracted != null) {
-                    onCodeScanned(extracted)
-                } else {
-                    onError("QR code invalide. Scanne un QR code WaveAnime (/activate?code=XXXXXX).")
-                }
-            }
-            .addOnFailureListener {
-                onError("Scanner indisponible sur cet appareil. Utilise la saisie manuelle ci-dessous.")
-            }
-    } catch (_: Exception) {
-        onError("Scanner indisponible sur cet appareil. Utilise la saisie manuelle ci-dessous.")
-    }
 }
 
 private fun openExternalUrl(context: Context, url: String) {

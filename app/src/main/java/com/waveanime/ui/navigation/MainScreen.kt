@@ -63,6 +63,7 @@ import com.waveanime.ui.screens.profile.AuthUiState
 import com.waveanime.ui.screens.profile.AuthViewModel
 import com.waveanime.ui.screens.profile.DiscordOAuthScreen
 import com.waveanime.ui.screens.profile.ProfileScreen
+import com.waveanime.ui.screens.profile.QrScannerScreen
 import com.waveanime.ui.screens.watch.WatchScreen
 import com.waveanime.ui.theme.RatingStarColor
 import com.waveanime.ui.util.rememberIsTv
@@ -74,6 +75,7 @@ import java.util.Locale
 private sealed interface AppOverlay {
     data object Search : AppOverlay
     data object DiscordLogin : AppOverlay
+    data object QrScanner : AppOverlay
     data class SeriesDetail(val serieId: String) : AppOverlay
     data class Watch(val episodeId: String) : AppOverlay
 }
@@ -220,6 +222,20 @@ fun MainScreen(
                 )
             }
 
+            is AppOverlay.QrScanner -> {
+                QrScannerScreen(
+                    onCodeScanned = { code ->
+                        popOverlay()
+                        authViewModel.claimRemoteCode(code)
+                    },
+                    onManualEntryClick = {
+                        popOverlay()
+                        authViewModel.openManualRemoteEntry()
+                    },
+                    onClose = { popOverlay() }
+                )
+            }
+
             is AppOverlay.Search -> {
                 BackHandler { popOverlay() }
                 SearchScaffold(
@@ -319,7 +335,11 @@ fun MainScreen(
                                 onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
                                 onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
                                 onSearchClick = { pushOverlay(AppOverlay.Search) },
-                                onOpenDiscordLogin = { startDiscordLogin() }
+                                onOpenDiscordLogin = { startDiscordLogin() },
+                                onOpenQrScanner = {
+                                    authViewModel.resetRemoteApproveState()
+                                    pushOverlay(AppOverlay.QrScanner)
+                                }
                             )
                         }
                     }
@@ -376,7 +396,11 @@ fun MainScreen(
                                 onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
                                 onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
                                 onSearchClick = { pushOverlay(AppOverlay.Search) },
-                                onOpenDiscordLogin = { startDiscordLogin() }
+                                onOpenDiscordLogin = { startDiscordLogin() },
+                                onOpenQrScanner = {
+                                    authViewModel.resetRemoteApproveState()
+                                    pushOverlay(AppOverlay.QrScanner)
+                                }
                             )
                         }
                     }
@@ -536,7 +560,8 @@ private fun ScreenContent(
     onAnimeClick: (String) -> Unit,
     onEpisodeClick: (String) -> Unit,
     onSearchClick: () -> Unit,
-    onOpenDiscordLogin: () -> Unit
+    onOpenDiscordLogin: () -> Unit,
+    onOpenQrScanner: () -> Unit
 ) {
     AnimatedContent(
         targetState = selectedItem,
@@ -565,7 +590,8 @@ private fun ScreenContent(
 
             NavItem.PROFILE -> ProfileScreen(
                 authViewModel = authViewModel,
-                onOpenDiscordLogin = onOpenDiscordLogin
+                onOpenDiscordLogin = onOpenDiscordLogin,
+                onOpenQrScanner = onOpenQrScanner
             )
         }
     }
