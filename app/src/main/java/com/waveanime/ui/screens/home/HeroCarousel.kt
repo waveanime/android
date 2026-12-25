@@ -2,8 +2,11 @@ package com.waveanime.ui.screens.home
 
 import android.content.Intent
 import android.view.KeyEvent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,42 +100,40 @@ fun HeroCarousel(
             return@LaunchedEffect
         }
         while (isActive) {
-            try {
-                // Wait until any user swipe or prior animation finishes settling cleanly
-                snapshotFlow { carouselState.isScrollInProgress }.first { !it }
+            // Wait until any user swipe or prior animation finishes settling cleanly
+            snapshotFlow { carouselState.isScrollInProgress }.first { !it }
 
-                val startItem = carouselState.currentItem
-                progress.snapTo(0f)
+            val startItem = carouselState.currentItem
+            progress.snapTo(0f)
 
-                var interruptedByUser = false
-                coroutineScope {
-                    val userWatcher = launch {
-                        snapshotFlow { carouselState.currentItem to carouselState.isScrollInProgress }
-                            .first { (item, scrolling) -> item != startItem || scrolling }
-                        interruptedByUser = true
-                        progress.stop()
-                    }
-                    try {
-                        progress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(
-                                durationMillis = AUTO_SCROLL_DURATION_MS.toInt(),
-                                easing = LinearEasing
-                            )
+            var interruptedByUser = false
+            coroutineScope {
+                val animJob = launch {
+                    progress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(
+                            durationMillis = AUTO_SCROLL_DURATION_MS.toInt(),
+                            easing = LinearEasing
                         )
-                    } finally {
-                        userWatcher.cancel()
-                    }
+                    )
                 }
+                val userWatcher = launch {
+                    snapshotFlow { carouselState.currentItem to carouselState.isScrollInProgress }
+                        .first { (item, scrolling) -> item != startItem || scrolling }
+                    interruptedByUser = true
+                    animJob.cancel()
+                }
+                animJob.join()
+                userWatcher.cancel()
+            }
 
-                if (!interruptedByUser && !carouselState.isScrollInProgress) {
-                    val nextIndex = (carouselState.currentItem + 1) % heroes.size
+            if (!interruptedByUser && !carouselState.isScrollInProgress) {
+                val nextIndex = (carouselState.currentItem + 1) % heroes.size
+                try {
                     carouselState.animateScrollToItem(item = nextIndex)
+                } catch (e: CancellationException) {
+                    if (!isActive) throw e
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                progress.snapTo(0f)
             }
         }
     }
@@ -395,7 +396,7 @@ fun HeroCarousel(
             }
         }
 
-        // Borderless MD3E animated page progress pills centered below the carousel
+        // Borderless MD3E animated page progress pills with smooth spring width morphing
         if (heroes.size > 1) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -403,33 +404,48 @@ fun HeroCarousel(
             ) {
                 repeat(heroes.size) { index ->
                     val isSelected = carouselState.currentItem == index
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .height(8.dp)
-                                .width(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        ) {
+                    val pillWidth by animateDpAsState(
+                        targetValue = if (isSelected) 44.dp else 10.dp,
+                        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                        label = "heroPillWidth_$index"
+                    )
+                    val trackColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "heroPillTrack_$index"
+                    )
+                    val fillAlpha by animateFloatAsState(
+                        targetValue = if (isSelected) 1f else 0f,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "heroPillFillAlpha_$index"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .height(8.dp)
+                            .width(pillWidth)
+                            .clip(CircleShape)
+                            .background(trackColor)
+                            .clickable {
+                                if (!isSelected) {
+                                    coroutineScope.launch { carouselState.animateScrollToItem(index) }
+                                }
+                            }
+                    ) {
+                        if (fillAlpha > 0.01f) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .fillMaxWidth(if (shouldPauseAutoScroll) 1f else progress.value)
+                                    .graphicsLayer { alpha = fillAlpha }
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary)
                             )
                         }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .height(8.dp)
-                                .width(10.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.outlineVariant)
-                                .clickable {
-                                    coroutineScope.launch { carouselState.animateScrollToItem(index) }
-                                }
-                        )
                     }
                 }
             }
