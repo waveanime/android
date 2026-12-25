@@ -55,8 +55,9 @@ object ApiClient {
     val DISCORD_REDIRECT_URI: String = BuildConfig.DISCORD_REDIRECT_URI
 
     val usesExternalBrowserOAuth: Boolean
-        get() = !DISCORD_REDIRECT_URI.startsWith("http://", ignoreCase = true) &&
-            !DISCORD_REDIRECT_URI.startsWith("https://", ignoreCase = true)
+        get() = DISCORD_REDIRECT_URI.contains("/mobile-redirect", ignoreCase = true) ||
+            (!DISCORD_REDIRECT_URI.startsWith("http://", ignoreCase = true) &&
+                !DISCORD_REDIRECT_URI.startsWith("https://", ignoreCase = true))
 
     private val jsonConfig = Json {
         ignoreUnknownKeys = true

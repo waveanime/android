@@ -45,7 +45,7 @@ android {
 
         buildConfigField("String", "API_BASE_URL", "\"${waveConfig("WAVEANIME_API_URL", "https://waveanime.fr/api")}\"")
         buildConfigField("String", "DISCORD_CLIENT_ID", "\"${waveConfig("WAVEANIME_DISCORD_CLIENT_ID")}\"")
-        buildConfigField("String", "DISCORD_REDIRECT_URI", "\"${waveConfig("WAVEANIME_DISCORD_REDIRECT_URI", "waveanime://auth/callback")}\"")
+        buildConfigField("String", "DISCORD_REDIRECT_URI", "\"${waveConfig("WAVEANIME_DISCORD_REDIRECT_URI", "https://waveanime.fr/api/auth/mobile-redirect")}\"")
     }
 
     buildTypes {
