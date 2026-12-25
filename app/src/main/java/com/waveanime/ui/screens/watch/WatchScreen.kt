@@ -45,6 +45,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
@@ -188,8 +189,11 @@ private fun PlayerContainer(
 
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
     var videoTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
-    var hasManualVideoLock by remember { mutableStateOf(false) }
+    var videoCodecs by remember { mutableStateOf<List<CodecOption>>(emptyList()) }
+    var lockedVideoCodecGroup by remember(episode.id) { mutableStateOf<TrackGroup?>(null) }
+    var hasManualQualityLock by remember(episode.id) { mutableStateOf(false) }
     var audioTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
+    var audioCodecs by remember { mutableStateOf<List<CodecOption>>(emptyList()) }
     var subtitleTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
 
     val preferredAudio = remember(userPreferences, progression) {
@@ -276,7 +280,7 @@ private fun PlayerContainer(
         exoPlayer.trackSelectionParameters = applyDevTrackSelection(
             base = exoPlayer.trackSelectionParameters,
             config = devConfig,
-            keepManualVideoOverride = hasManualVideoLock
+            keepManualVideoOverride = hasManualQualityLock || lockedVideoCodecGroup != null
         )
     }
 
@@ -332,8 +336,10 @@ private fun PlayerContainer(
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                videoTracks = extractVideoTrackOptions(tracks, hasManualVideoLock)
-                audioTracks = extractTrackOptions(tracks, C.TRACK_TYPE_AUDIO, includeOffOption = false)
+                videoTracks = extractVideoTrackOptions(tracks, lockedVideoCodecGroup, hasManualQualityLock)
+                videoCodecs = extractVideoCodecOptions(tracks, lockedVideoCodecGroup)
+                audioTracks = extractAudioLanguageOptions(tracks)
+                audioCodecs = extractAudioCodecOptions(tracks)
                 subtitleTracks = extractTrackOptions(tracks, C.TRACK_TYPE_TEXT, includeOffOption = true)
 
                 val selectedAudio = audioTracks.firstOrNull { it.isSelected }
@@ -384,7 +390,7 @@ private fun PlayerContainer(
     }
 
     // Poll live Stats for Nerds every 500ms only while HUD is enabled
-    LaunchedEffect(exoPlayer, devConfig.statsForNerds, devConfig, hasManualVideoLock, videoDecoderName, audioDecoderName) {
+    LaunchedEffect(exoPlayer, devConfig.statsForNerds, devConfig, hasManualQualityLock, lockedVideoCodecGroup, videoDecoderName, audioDecoderName) {
         if (!devConfig.statsForNerds) return@LaunchedEffect
         val manifestUrl = MediaUrl.manifest(episode.id)
         while (true) {
@@ -429,11 +435,14 @@ private fun PlayerContainer(
             }
 
             val dashModeDesc = buildString {
-                if (hasManualVideoLock) {
-                    append("Verrouillé")
+                if (hasManualQualityLock) {
+                    append("Qualité verrouillée")
                 } else {
                     append(devConfig.abrStrategy.label)
-                    if (devConfig.preferredCodec != VideoCodecPreference.AUTO) {
+                    if (lockedVideoCodecGroup != null) {
+                        val activeCodec = videoCodecs.firstOrNull { it.isSelected }?.codecShortName
+                        if (!activeCodec.isNullOrBlank()) append(" • $activeCodec")
+                    } else if (devConfig.preferredCodec != VideoCodecPreference.AUTO) {
                         append(" • ${devConfig.preferredCodec.label}")
                     }
                     devConfig.maxBitrateKbps?.let {
@@ -962,45 +971,96 @@ private fun PlayerContainer(
         ) {
             PlayerSettingsSidePanel(
                 videoTracks = videoTracks,
-                activeVideoSummary = remember(statsSnapshot.resolutionFps, statsSnapshot.videoCodec, hasManualVideoLock, videoTracks) {
+                activeVideoSummary = remember(statsSnapshot.resolutionFps, hasManualQualityLock, videoTracks) {
                     val selected = videoTracks.firstOrNull { it.isSelected }
-                    if (hasManualVideoLock && selected != null) {
-                        selected.label.substringBefore(" • ") + selected.label.substringAfter(" • ", "").let {
-                            if (it.isNotBlank()) " • ${it.substringBefore(" • ")}" else ""
-                        }
+                    if (hasManualQualityLock && selected != null) {
+                        selected.label.substringBefore(" • ")
                     } else {
                         val vf = exoPlayer.videoFormat
                         val stdH = if (vf != null) getStandardHeight(vf.width, vf.height) else 0
-                        val autoDetail = if (vf != null && stdH > 0) {
-                            "${stdH}p • ${shortCodecName(vf.sampleMimeType, vf.codecs)}"
+                        if (stdH > 0) "Auto (${stdH}p)" else "Auto"
+                    }
+                },
+                videoCodecs = videoCodecs,
+                activeVideoCodecSummary = remember(statsSnapshot.videoCodec, lockedVideoCodecGroup, videoCodecs) {
+                    val locked = videoCodecs.firstOrNull { it.isSelected && it.trackGroup != null }
+                    if (locked != null) {
+                        locked.codecShortName
+                    } else {
+                        val vf = exoPlayer.videoFormat
+                        val liveCodec = vf?.let { shortCodecName(it.sampleMimeType, it.codecs) }
+                        if (!liveCodec.isNullOrBlank() && liveCodec != "—") {
+                            if (videoCodecs.size > 1) "Auto ($liveCodec)" else liveCodec
                         } else {
-                            null
+                            "Auto"
                         }
-                        if (autoDetail != null) "Auto ($autoDetail)" else "Auto"
                     }
                 },
                 audioTracks = audioTracks,
+                audioCodecs = audioCodecs,
+                activeAudioCodecSummary = remember(statsSnapshot.audioInfo, audioCodecs) {
+                    audioCodecs.firstOrNull { it.isSelected }?.codecShortName
+                        ?: exoPlayer.audioFormat?.let { shortCodecName(it.sampleMimeType, it.codecs) }
+                        ?: "Auto"
+                },
                 subtitleTracks = subtitleTracks,
                 currentSpeed = playbackSpeed,
                 devConfig = devConfig,
                 isTv = isTv,
                 onSelectVideo = { option ->
                     if (option.trackGroup == null) {
-                        hasManualVideoLock = false
-                        exoPlayer.trackSelectionParameters = applyDevTrackSelection(
-                            base = exoPlayer.trackSelectionParameters,
-                            config = devConfig,
-                            keepManualVideoOverride = false
-                        )
+                        hasManualQualityLock = false
+                        val lockedCodec = lockedVideoCodecGroup
+                        if (lockedCodec != null) {
+                            val activeGroup = resolveActiveVideoGroup(exoPlayer.currentTracks, lockedCodec)
+                            val allSupported = activeGroup?.let { g ->
+                                (0 until g.length).filter { g.isTrackSupported(it) }
+                            }.orEmpty()
+                            if (allSupported.isNotEmpty()) {
+                                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                    .buildUpon()
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                                    .setOverrideForType(TrackSelectionOverride(lockedCodec, allSupported))
+                                    .build()
+                            }
+                        } else {
+                            exoPlayer.trackSelectionParameters = applyDevTrackSelection(
+                                base = exoPlayer.trackSelectionParameters,
+                                config = devConfig,
+                                keepManualVideoOverride = false
+                            )
+                        }
                     } else {
-                        hasManualVideoLock = true
+                        hasManualQualityLock = true
                         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
                             .buildUpon()
                             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
                             .setOverrideForType(TrackSelectionOverride(option.trackGroup, option.trackIndex))
                             .build()
                     }
-                    videoTracks = extractVideoTrackOptions(exoPlayer.currentTracks, hasManualVideoLock)
+                    videoTracks = extractVideoTrackOptions(exoPlayer.currentTracks, lockedVideoCodecGroup, hasManualQualityLock)
+                },
+                onSelectVideoCodec = { codecOption ->
+                    hasManualQualityLock = false
+                    if (codecOption.trackGroup == null) {
+                        lockedVideoCodecGroup = null
+                        exoPlayer.trackSelectionParameters = applyDevTrackSelection(
+                            base = exoPlayer.trackSelectionParameters,
+                            config = devConfig,
+                            keepManualVideoOverride = false
+                        )
+                    } else {
+                        lockedVideoCodecGroup = codecOption.trackGroup
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                            .setOverrideForType(
+                                TrackSelectionOverride(codecOption.trackGroup, codecOption.supportedTrackIndices)
+                            )
+                            .build()
+                    }
+                    videoTracks = extractVideoTrackOptions(exoPlayer.currentTracks, lockedVideoCodecGroup, hasManualQualityLock)
+                    videoCodecs = extractVideoCodecOptions(exoPlayer.currentTracks, lockedVideoCodecGroup)
                 },
                 onSelectAudio = { option ->
                     option.trackGroup?.let { group ->
@@ -1010,6 +1070,16 @@ private fun PlayerContainer(
                             .setOverrideForType(TrackSelectionOverride(group, option.trackIndex))
                             .build()
                         currentAudioCode = resolveSupportedAudioLang(option.language, currentAudioCode)
+                    }
+                },
+                onSelectAudioCodec = { codecOption ->
+                    val group = codecOption.trackGroup ?: return@PlayerSettingsSidePanel
+                    if (codecOption.supportedTrackIndices.isNotEmpty()) {
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                            .setOverrideForType(TrackSelectionOverride(group, codecOption.supportedTrackIndices))
+                            .build()
                     }
                 },
                 onSelectSubtitle = { option ->
@@ -1037,15 +1107,16 @@ private fun PlayerContainer(
                 },
                 onToggleStats = { PlayerDevPrefs.setStatsForNerds(it) },
                 onSelectPreferredCodec = { codec ->
-                    hasManualVideoLock = false
+                    lockedVideoCodecGroup = null
+                    hasManualQualityLock = false
                     PlayerDevPrefs.setPreferredCodec(codec)
                 },
                 onSelectAbrStrategy = { strategy ->
-                    hasManualVideoLock = false
+                    hasManualQualityLock = false
                     PlayerDevPrefs.setAbrStrategy(strategy)
                 },
                 onSelectMaxBitrate = { kbps ->
-                    hasManualVideoLock = false
+                    hasManualQualityLock = false
                     PlayerDevPrefs.setMaxBitrateKbps(kbps)
                 },
                 onCopyDebugInfo = { copyPlayerDebugStats(context, statsSnapshot) },

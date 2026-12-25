@@ -41,8 +41,10 @@ private enum class PlayerSettingsPage(val title: String) {
     AUDIO("Audio"),
     SUBTITLES("Sous-titres"),
     SPEED("Vitesse de lecture"),
+    VIDEO_CODEC("Codec vidéo"),
+    AUDIO_CODEC("Codec audio"),
     DEV("Options développeur"),
-    DEV_CODEC("Codec vidéo préféré"),
+    DEV_CODEC("Codec vidéo par défaut"),
     DEV_ABR("Stratégie ABR"),
     DEV_BITRATE("Plafond débit vidéo")
 }
@@ -51,13 +53,19 @@ private enum class PlayerSettingsPage(val title: String) {
 internal fun PlayerSettingsSidePanel(
     videoTracks: List<TrackOption>,
     activeVideoSummary: String,
+    videoCodecs: List<CodecOption>,
+    activeVideoCodecSummary: String,
     audioTracks: List<TrackOption>,
+    audioCodecs: List<CodecOption>,
+    activeAudioCodecSummary: String,
     subtitleTracks: List<TrackOption>,
     currentSpeed: Float,
     devConfig: PlayerDevConfig,
     isTv: Boolean,
     onSelectVideo: (TrackOption) -> Unit,
+    onSelectVideoCodec: (CodecOption) -> Unit,
     onSelectAudio: (TrackOption) -> Unit,
+    onSelectAudioCodec: (CodecOption) -> Unit,
     onSelectSubtitle: (TrackOption) -> Unit,
     onSelectSpeed: (Float) -> Unit,
     onToggleStats: (Boolean) -> Unit,
@@ -232,6 +240,22 @@ internal fun PlayerSettingsSidePanel(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                                     )
                                 }
+                                item(key = "root_video_codec") {
+                                    YouTubeMenuRow(
+                                        icon = WaveIcons.Movie,
+                                        title = "Codec vidéo",
+                                        value = activeVideoCodecSummary,
+                                        onClick = { currentPage = PlayerSettingsPage.VIDEO_CODEC }
+                                    )
+                                }
+                                item(key = "root_audio_codec") {
+                                    YouTubeMenuRow(
+                                        icon = WaveIcons.RecordVoiceOver,
+                                        title = "Codec audio",
+                                        value = activeAudioCodecSummary,
+                                        onClick = { currentPage = PlayerSettingsPage.AUDIO_CODEC }
+                                    )
+                                }
                                 item(key = "root_dev") {
                                     YouTubeMenuRow(
                                         icon = WaveIcons.Code,
@@ -335,6 +359,60 @@ internal fun PlayerSettingsSidePanel(
                                             onDismiss()
                                         }
                                     )
+                                }
+                            }
+
+                            PlayerSettingsPage.VIDEO_CODEC -> {
+                                if (videoCodecs.isEmpty()) {
+                                    item {
+                                        Text(
+                                            text = "Aucun autre codec vidéo disponible",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(16.dp)
+                                        )
+                                    }
+                                } else {
+                                    items(videoCodecs.indices.toList()) { idx ->
+                                        val option = videoCodecs[idx]
+                                        SelectableOptionRow(
+                                            label = option.label,
+                                            subtitle = option.subtitle,
+                                            selected = option.isSelected,
+                                            modifier = if (idx == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
+                                            onClick = {
+                                                onSelectVideoCodec(option)
+                                                currentPage = PlayerSettingsPage.ROOT
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            PlayerSettingsPage.AUDIO_CODEC -> {
+                                if (audioCodecs.isEmpty()) {
+                                    item {
+                                        Text(
+                                            text = "Aucun autre codec audio disponible pour cette langue",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(16.dp)
+                                        )
+                                    }
+                                } else {
+                                    items(audioCodecs.indices.toList()) { idx ->
+                                        val option = audioCodecs[idx]
+                                        SelectableOptionRow(
+                                            label = option.label,
+                                            subtitle = option.subtitle,
+                                            selected = option.isSelected,
+                                            modifier = if (idx == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
+                                            onClick = {
+                                                onSelectAudioCodec(option)
+                                                currentPage = PlayerSettingsPage.ROOT
+                                            }
+                                        )
+                                    }
                                 }
                             }
 

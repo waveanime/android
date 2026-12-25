@@ -45,6 +45,15 @@ internal data class TrackOption(
     val language: String? = null,
 )
 
+internal data class CodecOption(
+    val label: String,
+    val subtitle: String? = null,
+    val isSelected: Boolean,
+    val trackGroup: TrackGroup?,
+    val supportedTrackIndices: List<Int> = emptyList(),
+    val codecShortName: String = "—",
+)
+
 internal data class PlayerStatsSnapshot(
     val episodeId: String = "",
     val manifestUrl: String = "",
@@ -250,67 +259,285 @@ internal fun applyDevTrackSelection(
 }
 
 @OptIn(UnstableApi::class)
+internal fun resolveActiveVideoGroup(
+    tracks: Tracks,
+    lockedVideoCodecGroup: TrackGroup?
+): Tracks.Group? {
+    val videoGroups = tracks.groups.filter { group ->
+        group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { group.isTrackSupported(it) }
+    }
+    if (videoGroups.isEmpty()) return null
+    if (lockedVideoCodecGroup != null) {
+        videoGroups.firstOrNull { it.mediaTrackGroup == lockedVideoCodecGroup }?.let { return it }
+    }
+    return videoGroups.firstOrNull { it.isSelected } ?: videoGroups.first()
+}
+
+/**
+ * Lists ONLY the video qualities (resolutions/bitrates) belonging to the currently active
+ * video codec adaptation set, plus an "Auto (ABR)" entry at the top.
+ */
+@OptIn(UnstableApi::class)
 internal fun extractVideoTrackOptions(
     tracks: Tracks,
-    hasManualVideoLock: Boolean
+    lockedVideoCodecGroup: TrackGroup?,
+    hasManualQualityLock: Boolean
 ): List<TrackOption> {
+    val activeGroup = resolveActiveVideoGroup(tracks, lockedVideoCodecGroup) ?: return emptyList()
     val items = mutableListOf<TrackOption>()
 
-    tracks.groups
-        .filter { it.type == C.TRACK_TYPE_VIDEO }
-        .forEach { group ->
-            for (i in 0 until group.length) {
-                if (!group.isTrackSupported(i)) continue
-                val format = group.getTrackFormat(i)
-                val stdHeight = getStandardHeight(format.width, format.height).takeIf { it > 0 }
-                val badge = stdHeight?.let { qualityBadgeForHeight(it) }
-                val codec = shortCodecName(format.sampleMimeType, format.codecs)
-                val bitrate = if (format.bitrate > 0) formatBitrate(format.bitrate.toLong()) else null
-                val fps = if (format.frameRate > 0f) "${format.frameRate.toInt()} fps" else null
-                val mainLabel = buildString {
-                    if (stdHeight != null) {
-                        append("${stdHeight}p")
-                        if (badge != null) append(" $badge")
-                    } else {
-                        append("Vidéo")
-                    }
-                    append(" • $codec")
-                    if (bitrate != null) append(" • $bitrate")
-                }
-                val subParts = listOfNotNull(
-                    if (format.width > 0 && format.height > 0) "${format.width}×${format.height}" else null,
-                    fps,
-                    format.codecs?.takeIf { it.isNotBlank() },
-                    format.id?.takeIf { it.isNotBlank() }?.let { "id:$it" }
-                )
-                val sortKey = (stdHeight?.toLong() ?: 0L) * 100_000_000L + format.bitrate.coerceAtLeast(0).toLong()
-                items.add(
-                    TrackOption(
-                        label = mainLabel,
-                        subtitle = subParts.joinToString(" • ").takeIf { it.isNotBlank() },
-                        isSelected = hasManualVideoLock && group.isTrackSelected(i),
-                        trackGroup = group.mediaTrackGroup,
-                        trackIndex = i,
-                        sortKey = sortKey
-                    )
-                )
+    for (i in 0 until activeGroup.length) {
+        if (!activeGroup.isTrackSupported(i)) continue
+        val format = activeGroup.getTrackFormat(i)
+        val stdHeight = getStandardHeight(format.width, format.height).takeIf { it > 0 }
+        val badge = stdHeight?.let { qualityBadgeForHeight(it) }
+        val bitrate = if (format.bitrate > 0) formatBitrate(format.bitrate.toLong()) else null
+        val fps = if (format.frameRate > 0f) "${format.frameRate.toInt()} fps" else null
+        val mainLabel = buildString {
+            if (stdHeight != null) {
+                append("${stdHeight}p")
+                if (badge != null) append(" $badge")
+            } else {
+                append("Vidéo")
             }
+            if (bitrate != null) append(" • $bitrate")
         }
+        val subParts = listOfNotNull(
+            if (format.width > 0 && format.height > 0) "${format.width}×${format.height}" else null,
+            fps,
+            format.id?.takeIf { it.isNotBlank() }?.let { "id:$it" }
+        )
+        val sortKey = (stdHeight?.toLong() ?: 0L) * 100_000_000L + format.bitrate.coerceAtLeast(0).toLong()
+        items.add(
+            TrackOption(
+                label = mainLabel,
+                subtitle = subParts.joinToString(" • ").takeIf { it.isNotBlank() },
+                isSelected = hasManualQualityLock && activeGroup.isTrackSelected(i),
+                trackGroup = activeGroup.mediaTrackGroup,
+                trackIndex = i,
+                sortKey = sortKey
+            )
+        )
+    }
 
     items.sortByDescending { it.sortKey }
     if (items.isNotEmpty()) {
+        val activeCodec = (0 until activeGroup.length)
+            .firstOrNull { activeGroup.isTrackSupported(it) }
+            ?.let { activeGroup.getTrackFormat(it) }
+            ?.let { shortCodecName(it.sampleMimeType, it.codecs) }
         items.add(
             0,
             TrackOption(
                 label = "Auto (ABR)",
-                subtitle = "Adaptation automatique selon le réseau",
-                isSelected = !hasManualVideoLock,
+                subtitle = if (activeCodec != null) {
+                    "Adaptation automatique ($activeCodec)"
+                } else {
+                    "Adaptation automatique selon le réseau"
+                },
+                isSelected = !hasManualQualityLock,
                 trackGroup = null,
                 trackIndex = -1
             )
         )
     }
     return items
+}
+
+/**
+ * Lists all supported video codec adaptation sets in the DASH manifest so the user can
+ * switch codecs (e.g. AV1 / HEVC HDR10 / H.264) independently of resolution.
+ */
+@OptIn(UnstableApi::class)
+internal fun extractVideoCodecOptions(
+    tracks: Tracks,
+    lockedVideoCodecGroup: TrackGroup?
+): List<CodecOption> {
+    val videoGroups = tracks.groups.filter { group ->
+        group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { group.isTrackSupported(it) }
+    }
+    if (videoGroups.isEmpty()) return emptyList()
+
+    val activeGroup = resolveActiveVideoGroup(tracks, lockedVideoCodecGroup)
+    val result = mutableListOf<CodecOption>()
+
+    if (videoGroups.size > 1) {
+        result.add(
+            CodecOption(
+                label = "Auto",
+                subtitle = "Laisse ExoPlayer choisir le meilleur codec",
+                isSelected = lockedVideoCodecGroup == null,
+                trackGroup = null,
+                codecShortName = "Auto"
+            )
+        )
+    }
+
+    videoGroups.forEach { group ->
+        val supportedIndices = (0 until group.length).filter { group.isTrackSupported(it) }
+        val formats = supportedIndices.map { group.getTrackFormat(it) }
+        val primary = formats.maxByOrNull { it.height * 10_000L + it.bitrate } ?: formats.first()
+        val codecShort = shortCodecName(primary.sampleMimeType, primary.codecs)
+        val colorInfo = parseColorInfoCodec(primary.codecs)
+        val dynamicRangeTag = when {
+            colorInfo.contains("Dolby Vision") -> "DV"
+            colorInfo.contains("HDR10") -> "HDR10"
+            colorInfo.contains("HLG") -> "HLG"
+            else -> null
+        }
+        val maxStdHeight = formats.maxOfOrNull { getStandardHeight(it.width, it.height) }?.takeIf { it > 0 }
+        val label = buildString {
+            append(codecShort)
+            if (dynamicRangeTag != null) append(" ($dynamicRangeTag)")
+        }
+        val subtitleParts = listOfNotNull(
+            maxStdHeight?.let { "jusqu'à ${it}p" },
+            "${supportedIndices.size} qualité${if (supportedIndices.size > 1) "s" else ""}",
+            primary.codecs?.substringBefore('.')?.takeIf { it.isNotBlank() }
+        )
+        val isSelected = if (lockedVideoCodecGroup != null) {
+            group.mediaTrackGroup == lockedVideoCodecGroup
+        } else {
+            videoGroups.size == 1 && group == activeGroup
+        }
+        result.add(
+            CodecOption(
+                label = label,
+                subtitle = subtitleParts.joinToString(" • ").takeIf { it.isNotBlank() },
+                isSelected = isSelected,
+                trackGroup = group.mediaTrackGroup,
+                supportedTrackIndices = supportedIndices,
+                codecShortName = label
+            )
+        )
+    }
+
+    return result
+}
+
+/**
+ * Lists deduplicated audio languages (one row per language), picking the track matching
+ * the currently active audio codec whenever available so switching language keeps the codec.
+ */
+@OptIn(UnstableApi::class)
+internal fun extractAudioLanguageOptions(tracks: Tracks): List<TrackOption> {
+    val audioGroups = tracks.groups.filter { group ->
+        group.type == C.TRACK_TYPE_AUDIO && (0 until group.length).any { group.isTrackSupported(it) }
+    }
+    if (audioGroups.isEmpty()) return emptyList()
+
+    val activeAudioFormat = audioGroups
+        .firstOrNull { it.isSelected }
+        ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) } }
+    val activeAudioCodec = activeAudioFormat?.let { shortCodecName(it.sampleMimeType, it.codecs) }
+
+    data class AudioCandidate(
+        val group: Tracks.Group,
+        val trackIndex: Int,
+        val langKey: String,
+        val rawLanguage: String?,
+        val label: String?,
+        val codecShort: String,
+        val isSelected: Boolean,
+        val bitrate: Int
+    )
+
+    val candidates = mutableListOf<AudioCandidate>()
+    audioGroups.forEachIndexed { gIdx, group ->
+        for (i in 0 until group.length) {
+            if (!group.isTrackSupported(i)) continue
+            val f = group.getTrackFormat(i)
+            val normLang = toIso639_2(f.language) ?: f.language?.lowercase(Locale.US) ?: "track_${gIdx}_$i"
+            candidates.add(
+                AudioCandidate(
+                    group = group,
+                    trackIndex = i,
+                    langKey = normLang,
+                    rawLanguage = f.language,
+                    label = f.label,
+                    codecShort = shortCodecName(f.sampleMimeType, f.codecs),
+                    isSelected = group.isTrackSelected(i),
+                    bitrate = f.bitrate.coerceAtLeast(0)
+                )
+            )
+        }
+    }
+
+    return candidates
+        .groupBy { it.langKey }
+        .values
+        .mapIndexed { idx, groupCandidates ->
+            val chosen = groupCandidates.firstOrNull { it.isSelected }
+                ?: groupCandidates.firstOrNull { activeAudioCodec != null && it.codecShort == activeAudioCodec }
+                ?: groupCandidates.maxByOrNull { it.bitrate }
+                ?: groupCandidates.first()
+            TrackOption(
+                label = formatTrackLabel(chosen.rawLanguage, chosen.label, idx + 1),
+                isSelected = groupCandidates.any { it.isSelected },
+                trackGroup = chosen.group.mediaTrackGroup,
+                trackIndex = chosen.trackIndex,
+                language = chosen.rawLanguage
+            )
+        }
+}
+
+/**
+ * Lists ONLY the audio codecs available for the currently active audio language
+ * (e.g. Opus vs AAC for the active language, mirroring WavePlayer web).
+ */
+@OptIn(UnstableApi::class)
+internal fun extractAudioCodecOptions(tracks: Tracks): List<CodecOption> {
+    val audioGroups = tracks.groups.filter { group ->
+        group.type == C.TRACK_TYPE_AUDIO && (0 until group.length).any { group.isTrackSupported(it) }
+    }
+    if (audioGroups.isEmpty()) return emptyList()
+
+    val activeGroup = audioGroups.firstOrNull { it.isSelected } ?: audioGroups.first()
+    val activeIdx = (0 until activeGroup.length).firstOrNull { activeGroup.isTrackSelected(it) }
+        ?: (0 until activeGroup.length).firstOrNull { activeGroup.isTrackSupported(it) }
+        ?: return emptyList()
+    val activeFormat = activeGroup.getTrackFormat(activeIdx)
+    val activeLangKey = toIso639_2(activeFormat.language) ?: activeFormat.language?.lowercase(Locale.US)
+
+    val options = mutableListOf<CodecOption>()
+    audioGroups.forEach { group ->
+        for (i in 0 until group.length) {
+            if (!group.isTrackSupported(i)) continue
+            val f = group.getTrackFormat(i)
+            val langKey = toIso639_2(f.language) ?: f.language?.lowercase(Locale.US)
+            if (activeLangKey != null && langKey != activeLangKey) continue
+
+            val codecShort = shortCodecName(f.sampleMimeType, f.codecs)
+            val ch = when (f.channelCount) {
+                1 -> "1.0 Mono"
+                2 -> "2.0 Stereo"
+                6 -> "5.1 Surround"
+                8 -> "7.1 Surround"
+                in 3..Int.MAX_VALUE -> "${f.channelCount}ch"
+                else -> null
+            }
+            val sr = if (f.sampleRate > 0) "${f.sampleRate / 1000} kHz" else null
+            val br = if (f.bitrate > 0) formatBitrate(f.bitrate.toLong()) else null
+            val subtitle = listOfNotNull(
+                ch,
+                sr,
+                br,
+                f.codecs?.takeIf { it.isNotBlank() }
+            ).joinToString(" • ").takeIf { it.isNotBlank() }
+
+            options.add(
+                CodecOption(
+                    label = codecShort,
+                    subtitle = subtitle,
+                    isSelected = group.isTrackSelected(i),
+                    trackGroup = group.mediaTrackGroup,
+                    supportedTrackIndices = listOf(i),
+                    codecShortName = codecShort
+                )
+            )
+        }
+    }
+    return options
 }
 
 internal fun shortCodecName(mimeType: String?, codecs: String?): String {
