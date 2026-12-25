@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -467,9 +469,14 @@ private fun TvTopNavigationBar(
     onSelectTab: (NavItem) -> Unit,
     onSearchClick: () -> Unit
 ) {
+    val tabFocusRequesters = remember { NavItem.entries.associateWith { FocusRequester() } }
+    val activeTabRequester = tabFocusRequesters.getValue(selectedTab)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .focusRestorer(activeTabRequester)
+            .focusGroup()
             .padding(horizontal = 32.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -516,6 +523,7 @@ private fun TvTopNavigationBar(
             ) {
                 NavItem.entries.forEach { item ->
                     val isSelected = selectedTab == item
+                    val tabRequester = tabFocusRequesters.getValue(item)
                     val bgColor by animateColorAsState(
                         targetValue = if (isSelected) {
                             MaterialTheme.colorScheme.primaryContainer
@@ -538,11 +546,13 @@ private fun TvTopNavigationBar(
                     Surface(
                         color = bgColor,
                         shape = CircleShape,
-                        modifier = Modifier.tvClickable(
-                            shape = CircleShape,
-                            focusedScale = 1.06f,
-                            onClick = { onSelectTab(item) }
-                        )
+                        modifier = Modifier
+                            .focusRequester(tabRequester)
+                            .tvClickable(
+                                shape = CircleShape,
+                                focusedScale = 1.06f,
+                                onClick = { onSelectTab(item) }
+                            )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),

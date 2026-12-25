@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -342,6 +344,8 @@ private fun DetailContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRestorer(primaryCtaFocusRequester)
+                        .focusGroup()
                         .onFocusChanged { focus ->
                             if (focus.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
                                 coroutineScope.launch { listState.animateScrollToItem(0) }
@@ -421,20 +425,30 @@ private fun DetailContent(
         // Differentiated Genres (neutral, clickable -> Catalog) & Themes (accented secondaryContainer)
         if (data.genres.isNotEmpty() || data.themes.isNotEmpty()) {
             item(key = "tags") {
+                val firstGenreFocus = remember { FocusRequester() }
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (data.genres.isNotEmpty()) {
+                                Modifier.focusRestorer(firstGenreFocus).focusGroup()
+                            } else {
+                                Modifier
+                            }
+                        )
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    data.genres.forEach { genre ->
+                    data.genres.forEachIndexed { index, genre ->
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.tvClickable(shape = RoundedCornerShape(10.dp)) {
-                                onGenreClick(genre)
-                            }
+                            modifier = Modifier
+                                .then(if (index == 0) Modifier.focusRequester(firstGenreFocus) else Modifier)
+                                .tvClickable(shape = RoundedCornerShape(10.dp)) {
+                                    onGenreClick(genre)
+                                }
                         ) {
                             Text(
                                 text = genre.name,
@@ -494,9 +508,12 @@ private fun DetailContent(
         // Season selector: MD3E Connected Button Group (2..4 seasons) or PrimaryScrollableTabRow (5+)
         if (seasons.size in 2..4) {
             item(key = "seasons_group") {
+                val firstSeasonFocus = remember { FocusRequester() }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRestorer(firstSeasonFocus)
+                        .focusGroup()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                 ) {
@@ -513,6 +530,7 @@ private fun DetailContent(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
+                                .then(if (index == 0) Modifier.focusRequester(firstSeasonFocus) else Modifier)
                                 .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
                         ) {
                             Text(
@@ -614,6 +632,8 @@ private fun DetailContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRestorer(primaryCtaFocusRequester)
+                        .focusGroup()
                         .onFocusChanged { focus ->
                             if (focus.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
                                 coroutineScope.launch { listState.animateScrollToItem(0) }

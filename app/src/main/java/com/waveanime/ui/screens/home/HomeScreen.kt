@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -220,17 +224,22 @@ private fun HomeContent(
             item(key = "resumes_section") {
                 Section(title = "Continuer à regarder") {
                     if (isTv) {
+                        val firstResumeFocus = remember { FocusRequester() }
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.focusRestorer(firstResumeFocus)
                         ) {
-                            items(s.resumes, key = { it.id }) { item ->
+                            itemsIndexed(s.resumes, key = { _, it -> it.id }) { index, item ->
                                 EpisodeCard(
                                     episode = item.toEpisodeCardData(),
                                     onPlayClick = { onEpisodeClick(item.id) },
                                     onSeriesClick = { onAnimeClick(item.serieId) },
                                     showSeriesTitleAsPrimary = true,
-                                    modifier = Modifier.width(316.dp)
+                                    modifier = Modifier
+                                        .width(316.dp)
+                                        .height(104.dp)
+                                        .then(if (index == 0) Modifier.focusRequester(firstResumeFocus) else Modifier)
                                 )
                             }
                         }
@@ -259,18 +268,23 @@ private fun HomeContent(
             item(key = "released_episodes_section") {
                 Section(title = "Nouveaux épisodes") {
                     if (isTv) {
+                        val firstEpisodeFocus = remember { FocusRequester() }
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.focusRestorer(firstEpisodeFocus)
                         ) {
-                            items(s.releasedEpisodes, key = { it.id }) { item ->
+                            itemsIndexed(s.releasedEpisodes, key = { _, it -> it.id }) { index, item ->
                                 EpisodeCard(
                                     episode = item.toEpisodeCardData(),
                                     onPlayClick = { onEpisodeClick(item.id) },
                                     onSeriesClick = { onAnimeClick(item.serieId) },
                                     showSeriesTitleAsPrimary = true,
                                     showReleaseHour = true,
-                                    modifier = Modifier.width(316.dp)
+                                    modifier = Modifier
+                                        .width(316.dp)
+                                        .height(104.dp)
+                                        .then(if (index == 0) Modifier.focusRequester(firstEpisodeFocus) else Modifier)
                                 )
                             }
                         }
@@ -372,18 +386,28 @@ private fun AnimePosterRow(
     items: List<AnimeItem>,
     onAnimeClick: (String) -> Unit
 ) {
+    val firstPosterFocus = remember { FocusRequester() }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.focusRestorer(firstPosterFocus)
     ) {
-        items(items, key = { it.id }) { item ->
-            AnimePosterCard(item = item, onClick = { onAnimeClick(item.id) })
+        itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
+            AnimePosterCard(
+                item = item,
+                onClick = { onAnimeClick(item.id) },
+                modifier = if (index == 0) Modifier.focusRequester(firstPosterFocus) else Modifier
+            )
         }
     }
 }
 
 @Composable
-private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
+private fun AnimePosterCard(
+    item: AnimeItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val shape = RoundedCornerShape(18.dp)
     val popularityScore = item.score?.takeIf { it > 0.0 }
     val hasNewEpisodes = remember(item.lastReleasedEpisodeTimestamp) {
@@ -391,7 +415,7 @@ private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(134.dp)
             .tvClickable(shape = shape, onClick = onClick)
             .padding(6.dp),
@@ -466,6 +490,7 @@ private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
             text = item.title,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
+            minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp)

@@ -22,6 +22,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -147,6 +150,18 @@ fun HeroCarousel(
         context.startActivity(Intent.createChooser(intent, "Partager l'anime"))
     }
 
+    val heroFocusRequesters = remember(heroes.size) { List(heroes.size) { FocusRequester() } }
+
+    // Keep TV D-Pad focus aligned on the active hero card after Left/Right scroll finishes
+    LaunchedEffect(isTv, isHeroFocused, carouselState.currentItem) {
+        if (isTv && isHeroFocused) {
+            snapshotFlow { carouselState.isScrollInProgress }.first { !it }
+            heroFocusRequesters.getOrNull(carouselState.currentItem)?.let { requester ->
+                runCatching { requester.requestFocus() }
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -156,14 +171,20 @@ fun HeroCarousel(
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_DPAD_RIGHT -> {
                             val next = (carouselState.currentItem + 1) % heroes.size
-                            coroutineScope.launch { carouselState.animateScrollToItem(next) }
+                            coroutineScope.launch {
+                                carouselState.animateScrollToItem(next)
+                                heroFocusRequesters.getOrNull(next)?.let { runCatching { it.requestFocus() } }
+                            }
                             true
                         }
 
                         KeyEvent.KEYCODE_DPAD_LEFT -> {
                             if (carouselState.currentItem > 0) {
                                 val prev = carouselState.currentItem - 1
-                                coroutineScope.launch { carouselState.animateScrollToItem(prev) }
+                                coroutineScope.launch {
+                                    carouselState.animateScrollToItem(prev)
+                                    heroFocusRequesters.getOrNull(prev)?.let { runCatching { it.requestFocus() } }
+                                }
                                 true
                             } else {
                                 false
@@ -205,6 +226,10 @@ fun HeroCarousel(
                     .then(
                         if (isTv) {
                             Modifier
+                                .focusRequester(heroFocusRequesters[index])
+                                .focusProperties {
+                                    canFocus = isCardFocused || carouselState.currentItem == index
+                                }
                                 .onFocusChanged { isCardFocused = it.isFocused }
                                 .clickable {
                                     if (carouselState.currentItem == index) {

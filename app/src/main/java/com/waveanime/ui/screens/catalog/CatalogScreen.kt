@@ -16,6 +16,9 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -95,8 +98,11 @@ fun CatalogScreen(
                 }
             }
 
+            val allGenresFocus = remember { FocusRequester() }
             LazyRow(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRestorer(allGenresFocus),
                 contentPadding = PaddingValues(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -125,7 +131,9 @@ fun CatalogScreen(
                         onClick = { viewModel.onGenreSelected(null) },
                         label = { Text("Tous") },
                         shape = CircleShape,
-                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                        modifier = Modifier
+                            .focusRequester(allGenresFocus)
+                            .tvFocusOutline(shape = CircleShape)
                     )
                 }
                 items(genres, key = { it.id }) { genre ->
@@ -455,6 +463,7 @@ private fun CatalogItemCard(anime: SearchAnimeItem, onClick: () -> Unit) {
             text = anime.title,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
+            minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp)
