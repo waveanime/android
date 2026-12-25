@@ -257,117 +257,110 @@ fun EpisodeCard(
             }
         }
     } else {
-        // Mobile horizontal card (thumbnail on the left, metadata & overflow menu on the right)
-        Card(
-            shape = cardShape,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer
-            ),
-            modifier = modifier.tvCombinedClickable(
-                shape = cardShape,
-                focusedScale = 1.02f,
-                onClick = onPlayClick,
-                onLongClick = { openContextMenu() }
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                EpisodeThumbnailBox(
-                    episode = episode,
-                    showSeriesTitleAsPrimary = showSeriesTitleAsPrimary,
-                    thumbShape = thumbShape,
-                    isLargeThumb = false,
-                    modifier = Modifier
-                        .width(146.dp)
-                        .aspectRatio(16f / 9f)
+        // Mobile horizontal row (borderless on canvas: crisp 16:9 thumbnail left, metadata & overflow right)
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .tvCombinedClickable(
+                    shape = thumbShape,
+                    focusedScale = 1.02f,
+                    onClick = onPlayClick,
+                    onLongClick = { openContextMenu() }
                 )
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            EpisodeThumbnailBox(
+                episode = episode,
+                showSeriesTitleAsPrimary = showSeriesTitleAsPrimary,
+                thumbShape = thumbShape,
+                isLargeThumb = false,
+                modifier = Modifier
+                    .width(148.dp)
+                    .aspectRatio(16f / 9f)
+            )
 
-                // Right metadata column
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    if (showSeriesTitleAsPrimary) {
+            // Right metadata column
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (showSeriesTitleAsPrimary) {
+                    Text(
+                        text = episode.serieTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Saison ${episode.seasonNumber} • Épisode ${episode.formattedNumber}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (showReleaseHour && episode.releasedTimestamp != null) {
                         Text(
-                            text = episode.serieTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            text = DateFormatters.formatReleaseHour(episode.releasedTimestamp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
                         )
+                    }
+                } else {
+                    Text(
+                        text = "S${episode.seasonNumber} E${episode.formattedNumber}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = episode.cleanEpisodeTitle ?: "Épisode ${episode.formattedNumber}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val metaLine = remember(episode.views, episode.releasedTimestamp, episode.durationSeconds) {
+                        val parts = buildList {
+                            episode.views?.takeIf { it > 0L }?.let { v ->
+                                add("$v vue${if (v > 1L) "s" else ""}")
+                            }
+                            episode.releasedTimestamp?.let { ts ->
+                                add(DateFormatters.formatRelativeAge(ts))
+                            }
+                        }
+                        if (parts.isNotEmpty()) {
+                            parts.joinToString(" • ")
+                        } else {
+                            formatEpisodeDuration(episode.durationSeconds)
+                        }
+                    }
+                    if (metaLine.isNotBlank()) {
                         Text(
-                            text = "Saison ${episode.seasonNumber} • Épisode ${episode.formattedNumber}",
+                            text = metaLine,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (showReleaseHour && episode.releasedTimestamp != null) {
-                            Text(
-                                text = DateFormatters.formatReleaseHour(episode.releasedTimestamp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = "S${episode.seasonNumber} E${episode.formattedNumber}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = episode.cleanEpisodeTitle ?: "Épisode ${episode.formattedNumber}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val metaLine = remember(episode.views, episode.releasedTimestamp, episode.durationSeconds) {
-                            val parts = buildList {
-                                episode.views?.takeIf { it > 0L }?.let { v ->
-                                    add("$v vue${if (v > 1L) "s" else ""}")
-                                }
-                                episode.releasedTimestamp?.let { ts ->
-                                    add(DateFormatters.formatRelativeAge(ts))
-                                }
-                            }
-                            if (parts.isNotEmpty()) {
-                                parts.joinToString(" • ")
-                            } else {
-                                formatEpisodeDuration(episode.durationSeconds)
-                            }
-                        }
-                        if (metaLine.isNotBlank()) {
-                            Text(
-                                text = metaLine,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
                 }
+            }
 
-                IconButton(
-                    onClick = { showContextMenu = true },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    WaveIcon(
-                        icon = WaveIcons.MoreVert,
-                        contentDescription = "Options de l'épisode",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+            IconButton(
+                onClick = { showContextMenu = true },
+                modifier = Modifier.size(34.dp)
+            ) {
+                WaveIcon(
+                    icon = WaveIcons.MoreVert,
+                    contentDescription = "Options de l'épisode",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
