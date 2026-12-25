@@ -111,6 +111,7 @@ fun MainScreen(
     AnimatedContent(
         targetState = topOverlay,
         transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+        modifier = Modifier.fillMaxSize(),
         label = "OverlayTransition"
     ) { overlay ->
         when (overlay) {
@@ -248,6 +249,21 @@ fun MainScreen(
                                     )
                                 )
                             }
+                        },
+                        bottomBar = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                ExpressiveFloatingBottomNavigation(
+                                    selectedTab = selectedTab,
+                                    onSelectTab = { selectedTab = it },
+                                    onSearchClick = { pushOverlay(AppOverlay.Search) }
+                                )
+                            }
                         }
                     ) { innerPadding ->
                         Box(
@@ -263,17 +279,6 @@ fun MainScreen(
                                 onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
                                 onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
                                 onSearchClick = { pushOverlay(AppOverlay.Search) }
-                            )
-
-                            // MD3 Expressive Floating Pill Navbar + Detached Search FAB
-                            ExpressiveFloatingBottomNavigation(
-                                selectedTab = selectedTab,
-                                onSelectTab = { selectedTab = it },
-                                onSearchClick = { pushOverlay(AppOverlay.Search) },
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
                             )
                         }
                     }
@@ -414,12 +419,6 @@ private fun ScreenContent(
                 icon = Icons.Rounded.Bookmarks,
                 title = "Mes Wavelists",
                 description = "Crée et organise tes listes d'animes à regarder, en cours et terminés."
-            )
-
-            NavItem.PLANNING -> ComingSoonScreen(
-                icon = Icons.Rounded.Event,
-                title = "Planning des sorties",
-                description = "Retrouve bientôt le calendrier hebdomadaire des prochains épisodes."
             )
 
             NavItem.PROFILE -> ComingSoonScreen(
