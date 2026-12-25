@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -297,53 +296,52 @@ fun MainScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Base tab navigation stays mounted underneath so scroll state persists & predictive back reveals it.
-        // Disable focus on base layer while an overlay is open so TV D-Pad never escapes underneath.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .focusProperties { canFocus = topOverlay == null }
-        ) {
         if (isTv) {
-            // Android TV: Surface sets proper LocalContentColor (onSurface) so text is never black on dark!
+            // Android TV: render only the active screen so D-Pad focus never leaks or gets lost
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxSize()
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    TvTopNavigationBar(
-                        selectedTab = selectedTab,
-                        userAvatarUrl = userAvatarUrl,
-                        onSelectTab = { selectedTab = it },
-                        onSearchClick = { pushOverlay(AppOverlay.Search) }
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    ) {
-                        ScreenContent(
-                            selectedItem = selectedTab,
-                            catalogViewModel = catalogViewModel,
-                            homeViewModel = homeViewModel,
-                            authViewModel = authViewModel,
-                            onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
-                            onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
-                            onSearchClick = { pushOverlay(AppOverlay.Search) },
-                            onOpenDiscordLogin = { startDiscordLogin() },
-                            onOpenQrScanner = {
-                                authViewModel.resetRemoteApproveState()
-                                pushOverlay(AppOverlay.QrScanner)
-                            },
-                            onOpenSessions = { pushOverlay(AppOverlay.Sessions) }
+                if (topOverlay != null) {
+                    key(topOverlay) {
+                        RenderOverlay(topOverlay)
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        TvTopNavigationBar(
+                            selectedTab = selectedTab,
+                            userAvatarUrl = userAvatarUrl,
+                            onSelectTab = { selectedTab = it },
+                            onSearchClick = { pushOverlay(AppOverlay.Search) }
                         )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            ScreenContent(
+                                selectedItem = selectedTab,
+                                catalogViewModel = catalogViewModel,
+                                homeViewModel = homeViewModel,
+                                authViewModel = authViewModel,
+                                onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
+                                onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
+                                onSearchClick = { pushOverlay(AppOverlay.Search) },
+                                onOpenDiscordLogin = { startDiscordLogin() },
+                                onOpenQrScanner = {
+                                    authViewModel.resetRemoteApproveState()
+                                    pushOverlay(AppOverlay.QrScanner)
+                                },
+                                onOpenSessions = { pushOverlay(AppOverlay.Sessions) }
+                            )
+                        }
                     }
                 }
             }
         } else {
-            // Mobile: Edge-to-edge content + Frosted Glass MD3 Expressive Floating Pill Navbar
+            // Mobile: Base tab navigation stays mounted underneath so scroll state persists & predictive back reveals it
             val hazeState = rememberHazeState()
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -408,58 +406,53 @@ fun MainScreen(
                     )
                 }
             }
-        }
 
-        } // end base layer Box
-
-        // Underlying previous overlay (visible live during predictive back when stack depth >= 2)
-        if (previousOverlay != null && backProgress > 0f) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .focusProperties { canFocus = false }
-            ) {
-                RenderOverlay(previousOverlay)
+            // Underlying previous overlay (visible live during mobile predictive back when stack depth >= 2)
+            if (previousOverlay != null && backProgress > 0f) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    RenderOverlay(previousOverlay)
+                }
             }
-        }
 
-        // Active top overlay with live predictive back scale / corner / shift animation
-        if (topOverlay != null) {
-            if (backProgress > 0f) {
-                Box(
+            // Active top overlay with live mobile predictive back scale / corner / shift animation
+            if (topOverlay != null) {
+                if (backProgress > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = (1f - backProgress) * 0.35f))
+                    )
+                }
+                val overlayScale = 1f - (backProgress * 0.10f)
+                val cornerDp = (backProgress * 28f).dp
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(cornerDp),
+                    shadowElevation = if (backProgress > 0f) 14.dp else 0.dp,
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = (1f - backProgress) * 0.35f))
-                )
-            }
-            val overlayScale = 1f - (backProgress * 0.10f)
-            val cornerDp = (backProgress * 28f).dp
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                shape = RoundedCornerShape(cornerDp),
-                shadowElevation = if (backProgress > 0f) 14.dp else 0.dp,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = overlayScale
-                        scaleY = overlayScale
-                        val direction = if (backSwipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
-                        translationX = direction * backProgress * 42.dp.toPx()
-                    }
-                    // Block touch passthrough on mobile without making the container D-Pad focusable on TV
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent()
+                        .graphicsLayer {
+                            scaleX = overlayScale
+                            scaleY = overlayScale
+                            val direction = if (backSwipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                            translationX = direction * backProgress * 42.dp.toPx()
+                        }
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent()
+                                }
                             }
                         }
+                ) {
+                    key(topOverlay) {
+                        RenderOverlay(topOverlay)
                     }
-            ) {
-                key(topOverlay) {
-                    RenderOverlay(topOverlay)
                 }
             }
         }

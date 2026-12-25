@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -40,7 +41,6 @@ import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
-import com.waveanime.ui.util.tvClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -73,8 +73,8 @@ fun HeroCarousel(
     val config = LocalConfiguration.current
     val useLandscapeArtwork = isTv || config.screenWidthDp >= 600
     val heroHeight = when {
-        isTv -> 400.dp
-        useLandscapeArtwork -> 420.dp
+        isTv -> 310.dp
+        useLandscapeArtwork -> 400.dp
         else -> (config.screenHeightDp * 0.56f).dp.coerceIn(430.dp, 520.dp)
     }
     val maxHeroItemWidth = if (useLandscapeArtwork) {
@@ -196,17 +196,30 @@ fun HeroCarousel(
                 MediaUrl.poster(hero.id, isLarge = true)
             }
 
+            var isCardFocused by remember { mutableStateOf(false) }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .maskClip(cardShape)
                     .then(
                         if (isTv) {
-                            Modifier.tvClickable(
-                                shape = cardShape,
-                                focusedScale = 1.01f,
-                                onClick = { onHeroClick(hero) }
-                            )
+                            Modifier
+                                .onFocusChanged { isCardFocused = it.isFocused }
+                                .clickable {
+                                    if (carouselState.currentItem == index) {
+                                        onHeroClick(hero)
+                                    } else {
+                                        coroutineScope.launch { carouselState.animateScrollToItem(index) }
+                                    }
+                                }
+                                .then(
+                                    if (isCardFocused) {
+                                        Modifier.border(3.dp, MaterialTheme.colorScheme.primary, cardShape)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         } else {
                             Modifier.clickable {
                                 if (carouselState.currentItem == index) {
@@ -421,11 +434,17 @@ fun HeroCarousel(
                             .width(pillWidth)
                             .clip(CircleShape)
                             .background(pillTrackColor)
-                            .clickable {
-                                if (!isSelected) {
-                                    coroutineScope.launch { carouselState.animateScrollToItem(index) }
+                            .then(
+                                if (!isTv) {
+                                    Modifier.clickable {
+                                        if (!isSelected) {
+                                            coroutineScope.launch { carouselState.animateScrollToItem(index) }
+                                        }
+                                    }
+                                } else {
+                                    Modifier
                                 }
-                            }
+                            )
                     ) {
                         if (fillAlpha > 0.01f) {
                             Box(
