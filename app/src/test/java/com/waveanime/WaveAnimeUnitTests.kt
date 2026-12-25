@@ -359,7 +359,6 @@ class WaveAnimeUnitTests {
         assertTrue(url.contains("client_id=${ApiClient.DISCORD_CLIENT_ID}"))
         assertTrue(url.contains("response_type=code"))
         assertTrue(url.contains("scope=identify"))
-        assertTrue(ApiClient.usesExternalBrowserOAuth)
 
         val profileJson = """
             {

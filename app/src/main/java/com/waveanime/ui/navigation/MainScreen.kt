@@ -69,7 +69,6 @@ import com.waveanime.ui.screens.home.HomeScreen
 import com.waveanime.ui.screens.home.HomeViewModel
 import com.waveanime.ui.screens.profile.AuthUiState
 import com.waveanime.ui.screens.profile.AuthViewModel
-import com.waveanime.ui.screens.profile.DiscordOAuthScreen
 import com.waveanime.ui.screens.profile.ProfileScreen
 import com.waveanime.ui.screens.profile.QrScannerScreen
 import com.waveanime.ui.screens.profile.SessionsScreen
@@ -91,7 +90,6 @@ import java.util.Locale
 
 private sealed interface AppOverlay {
     data object Search : AppOverlay
-    data object DiscordLogin : AppOverlay
     data object QrScanner : AppOverlay
     data object Sessions : AppOverlay
     data class SeriesDetail(val serieId: String) : AppOverlay
@@ -147,23 +145,17 @@ fun MainScreen(
             authViewModel.reportAuthError("Connexion Discord non configurée (WAVEANIME_DISCORD_CLIENT_ID manquant dans .env.properties).")
             return
         }
-        if (ApiClient.usesExternalBrowserOAuth) {
-            val authUri = Uri.parse(ApiClient.buildDiscordAuthorizeUrl())
+        val authUri = Uri.parse(ApiClient.buildDiscordAuthorizeUrl())
+        try {
+            CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+                .launchUrl(context, authUri)
+        } catch (_: Exception) {
             try {
-                CustomTabsIntent.Builder()
-                    .setShowTitle(true)
-                    .build()
-                    .launchUrl(context, authUri)
+                context.startActivity(Intent(Intent.ACTION_VIEW, authUri))
             } catch (_: Exception) {
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, authUri))
-                } catch (_: Exception) {
-                    authViewModel.reportAuthError("Aucun navigateur disponible pour ouvrir Discord.")
-                }
-            }
-        } else {
-            if (overlayStack.lastOrNull() != AppOverlay.DiscordLogin) {
-                overlayStack.add(AppOverlay.DiscordLogin)
+                authViewModel.reportAuthError("Aucun navigateur disponible pour ouvrir Discord.")
             }
         }
     }
@@ -247,16 +239,6 @@ fun MainScreen(
                     onBackClick = { popOverlay() },
                     onEpisodeClick = { epId -> pushOverlay(AppOverlay.Watch(epId)) },
                     onGenreClick = { genre -> openGenreInCatalog(genre) }
-                )
-            }
-
-            is AppOverlay.DiscordLogin -> {
-                DiscordOAuthScreen(
-                    onCodeReceived = { code ->
-                        popOverlay()
-                        authViewModel.completeDiscordOAuth(code)
-                    },
-                    onCancel = { popOverlay() }
                 )
             }
 
