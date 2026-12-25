@@ -384,9 +384,9 @@ private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
 
     Column(
         modifier = Modifier
-            .width(128.dp)
+            .width(134.dp)
             .tvClickable(shape = shape, onClick = onClick)
-            .padding(bottom = 4.dp),
+            .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Card(

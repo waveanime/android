@@ -34,11 +34,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -295,41 +297,49 @@ fun MainScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Base tab navigation stays mounted underneath so scroll state persists & predictive back reveals it
+        // Base tab navigation stays mounted underneath so scroll state persists & predictive back reveals it.
+        // Disable focus on base layer while an overlay is open so TV D-Pad never escapes underneath.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .focusProperties { canFocus = topOverlay == null }
+        ) {
         if (isTv) {
-            // Android TV: Clean Top Pill Navbar (full-width cinema canvas below, zero left-rail crowding)
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            // Android TV: Surface sets proper LocalContentColor (onSurface) so text is never black on dark!
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxSize()
             ) {
-                TvTopNavigationBar(
-                    selectedTab = selectedTab,
-                    userAvatarUrl = userAvatarUrl,
-                    onSelectTab = { selectedTab = it },
-                    onSearchClick = { pushOverlay(AppOverlay.Search) }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) {
-                    ScreenContent(
-                        selectedItem = selectedTab,
-                        catalogViewModel = catalogViewModel,
-                        homeViewModel = homeViewModel,
-                        authViewModel = authViewModel,
-                        onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
-                        onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
-                        onSearchClick = { pushOverlay(AppOverlay.Search) },
-                        onOpenDiscordLogin = { startDiscordLogin() },
-                        onOpenQrScanner = {
-                            authViewModel.resetRemoteApproveState()
-                            pushOverlay(AppOverlay.QrScanner)
-                        },
-                        onOpenSessions = { pushOverlay(AppOverlay.Sessions) }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    TvTopNavigationBar(
+                        selectedTab = selectedTab,
+                        userAvatarUrl = userAvatarUrl,
+                        onSelectTab = { selectedTab = it },
+                        onSearchClick = { pushOverlay(AppOverlay.Search) }
                     )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        ScreenContent(
+                            selectedItem = selectedTab,
+                            catalogViewModel = catalogViewModel,
+                            homeViewModel = homeViewModel,
+                            authViewModel = authViewModel,
+                            onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
+                            onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
+                            onSearchClick = { pushOverlay(AppOverlay.Search) },
+                            onOpenDiscordLogin = { startDiscordLogin() },
+                            onOpenQrScanner = {
+                                authViewModel.resetRemoteApproveState()
+                                pushOverlay(AppOverlay.QrScanner)
+                            },
+                            onOpenSessions = { pushOverlay(AppOverlay.Sessions) }
+                        )
+                    }
                 }
             }
         } else {
@@ -400,11 +410,16 @@ fun MainScreen(
             }
         }
 
+        } // end base layer Box
+
         // Underlying previous overlay (visible live during predictive back when stack depth >= 2)
         if (previousOverlay != null && backProgress > 0f) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                modifier = Modifier.fillMaxSize()
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusProperties { canFocus = false }
             ) {
                 RenderOverlay(previousOverlay)
             }
@@ -423,6 +438,7 @@ fun MainScreen(
             val cornerDp = (backProgress * 28f).dp
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(cornerDp),
                 shadowElevation = if (backProgress > 0f) 14.dp else 0.dp,
                 modifier = Modifier
@@ -433,11 +449,14 @@ fun MainScreen(
                         val direction = if (backSwipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
                         translationX = direction * backProgress * 42.dp.toPx()
                     }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
+                    // Block touch passthrough on mobile without making the container D-Pad focusable on TV
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent()
+                            }
+                        }
+                    }
             ) {
                 key(topOverlay) {
                     RenderOverlay(topOverlay)

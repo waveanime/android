@@ -14,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -178,8 +180,22 @@ private fun DetailContent(
     val isTv = rememberIsTv()
     val config = LocalConfiguration.current
     val useLandscapeArtwork = isTv || config.screenWidthDp >= 600
-    val headerHeight = if (useLandscapeArtwork) 340.dp else 450.dp
+    val headerHeight = when {
+        isTv -> 250.dp
+        useLandscapeArtwork -> 320.dp
+        else -> 450.dp
+    }
     val episodeColumns = if (isTv || config.screenWidthDp >= 720) 2 else 1
+    val primaryCtaFocusRequester = remember(data.serie.id) { FocusRequester() }
+
+    LaunchedEffect(isTv, data.serie.id) {
+        if (isTv) {
+            try {
+                primaryCtaFocusRequester.requestFocus()
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     val seasons = remember(data.serie.id, data.seasons) {
         data.seasons.sortedBy { it.number }
@@ -224,7 +240,7 @@ private fun DetailContent(
         context.startActivity(Intent.createChooser(intent, "Partager l'anime"))
     }
 
-    val surfaceColor = MaterialTheme.colorScheme.surface
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLowest
 
     LazyColumn(
         state = listState,
@@ -298,6 +314,58 @@ private fun DetailContent(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+            }
+        }
+
+        // On TV, place primary Play CTA right below header so D-Pad focus lands immediately on screen
+        if (isTv && primaryEpisode != null) {
+            item(key = "tv_primary_cta") {
+                val isResume = (primaryEpisode.progressTime ?: 0.0) > 0.0
+                val ctaLabel = if (isResume) {
+                    "Reprendre • S${primaryEpisode.seasonNumber} E${primaryEpisode.formattedNumber}"
+                } else {
+                    "Regarder • S${primaryEpisode.seasonNumber} E${primaryEpisode.formattedNumber}"
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = { onEpisodeClick(primaryEpisode.id) },
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .focusRequester(primaryCtaFocusRequester)
+                            .tvFocusOutline(shape = CircleShape, focusedScale = 1.04f)
+                    ) {
+                        WaveIcon(
+                            icon = WaveIcons.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = ctaLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (firstEpisode != null && firstEpisode.id != primaryEpisode.id) {
+                        FilledTonalButton(
+                            onClick = { onEpisodeClick(firstEpisode.id) },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .tvFocusOutline(shape = CircleShape, focusedScale = 1.04f)
+                        ) {
+                            Text("Premier épisode")
+                        }
                     }
                 }
             }
@@ -518,8 +586,8 @@ private fun DetailContent(
             }
         }
 
-        // Primary CTA Row: MD3E SplitButtonLayout ("Regarder / Reprendre") + Share button
-        if (primaryEpisode != null) {
+        // Primary CTA Row (Mobile): MD3E SplitButtonLayout ("Regarder / Reprendre") + Share button
+        if (!isTv && primaryEpisode != null) {
             item(key = "primary_cta") {
                 val isResume = (primaryEpisode.progressTime ?: 0.0) > 0.0
                 val ctaLabel = if (isResume) {
