@@ -19,12 +19,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FlashOff
-import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,6 +49,8 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
 import com.waveanime.data.model.extractRemoteActivationCode
+import com.waveanime.ui.theme.WaveIcon
+import com.waveanime.ui.theme.WaveIcons
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -227,8 +223,8 @@ fun QrScannerScreen(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.size(64.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.QrCodeScanner,
+                        WaveIcon(
+                            icon = WaveIcons.QrCodeScanner,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(16.dp)
@@ -264,7 +260,7 @@ fun QrScannerScreen(
                         shape = CircleShape,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.Keyboard, contentDescription = null, modifier = Modifier.size(18.dp))
+                        WaveIcon(WaveIcons.Keyboard, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Saisir le code manuellement")
                     }
@@ -289,7 +285,7 @@ fun QrScannerScreen(
                     contentColor = Color.White
                 )
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = "Fermer")
+                WaveIcon(WaveIcons.Close, contentDescription = "Fermer")
             }
 
             Surface(
@@ -325,8 +321,8 @@ fun QrScannerScreen(
                         }
                     )
                 ) {
-                    Icon(
-                        imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                    WaveIcon(
+                        icon = if (torchEnabled) WaveIcons.FlashOn else WaveIcons.FlashOff,
                         contentDescription = "Flash"
                     )
                 }
@@ -372,7 +368,7 @@ fun QrScannerScreen(
                     shape = CircleShape,
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Icon(Icons.Rounded.Keyboard, contentDescription = null, modifier = Modifier.size(18.dp))
+                    WaveIcon(WaveIcons.Keyboard, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Saisir le code manuellement", fontWeight = FontWeight.SemiBold)
                 }

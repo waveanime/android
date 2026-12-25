@@ -20,9 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -60,6 +57,8 @@ import com.waveanime.data.api.ApiClient
 import com.waveanime.data.model.EpisodeDetailResponse
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.util.rememberIsTv
+import com.waveanime.ui.theme.WaveIcon
+import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
 import kotlinx.coroutines.delay
@@ -144,8 +143,8 @@ fun WatchScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ErrorOutline,
+                    WaveIcon(
+                        icon = WaveIcons.Error,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(48.dp)
@@ -492,8 +491,8 @@ private fun PlayerContainer(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ErrorOutline,
+                    WaveIcon(
+                        icon = WaveIcons.Error,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(36.dp)
@@ -567,8 +566,8 @@ private fun PlayerContainer(
                         ),
                         modifier = Modifier.tvFocusOutline(shape = CircleShape)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        WaveIcon(
+                            icon = WaveIcons.ArrowBack,
                             contentDescription = "Retour"
                         )
                     }
@@ -606,8 +605,8 @@ private fun PlayerContainer(
                         ),
                         modifier = Modifier.tvFocusOutline(shape = CircleShape)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
+                        WaveIcon(
+                            icon = WaveIcons.Tune,
                             contentDescription = "Audio, sous-titres et vitesse",
                             modifier = Modifier.size(18.dp)
                         )
@@ -631,8 +630,8 @@ private fun PlayerContainer(
                             .size(52.dp)
                             .tvFocusOutline(shape = CircleShape)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Replay10,
+                        WaveIcon(
+                            icon = WaveIcons.Replay10,
                             contentDescription = "Reculer de 10 secondes",
                             modifier = Modifier.size(30.dp)
                         )
@@ -661,11 +660,11 @@ private fun PlayerContainer(
                             .focusRequester(playPauseFocusRequester)
                             .tvFocusOutline(shape = CircleShape, focusedScale = 1.1f)
                     ) {
-                        Icon(
-                            imageVector = when {
-                                isEnded -> Icons.Rounded.Replay
-                                isPlaying -> Icons.Rounded.Pause
-                                else -> Icons.Rounded.PlayArrow
+                        WaveIcon(
+                            icon = when {
+                                isEnded -> WaveIcons.Replay
+                                isPlaying -> WaveIcons.Pause
+                                else -> WaveIcons.PlayArrow
                             },
                             contentDescription = if (isPlaying) "Pause" else "Lecture",
                             modifier = Modifier.size(32.dp)
@@ -680,8 +679,8 @@ private fun PlayerContainer(
                             .size(52.dp)
                             .tvFocusOutline(shape = CircleShape)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Forward10,
+                        WaveIcon(
+                            icon = WaveIcons.Forward10,
                             contentDescription = "Avancer de 10 secondes",
                             modifier = Modifier.size(30.dp)
                         )
@@ -768,7 +767,7 @@ private fun PlayerContainer(
                             ) {
                                 Text("Épisode suivant")
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Icon(Icons.Rounded.SkipNext, contentDescription = null)
+                                WaveIcon(WaveIcons.SkipNext, contentDescription = null)
                             }
                         }
                     }
@@ -794,7 +793,7 @@ private fun PlayerContainer(
             ) {
                 Text(text = label, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.width(4.dp))
-                Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
+                WaveIcon(WaveIcons.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
 
@@ -995,8 +994,8 @@ private fun SelectableOptionRow(
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
         if (selected) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
+            WaveIcon(
+                icon = WaveIcons.Check,
                 contentDescription = "Sélectionné",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)

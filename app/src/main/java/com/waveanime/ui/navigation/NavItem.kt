@@ -1,23 +1,15 @@
 package com.waveanime.ui.navigation
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Bookmarks
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Subscriptions
-import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.Bookmarks
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Subscriptions
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.annotation.DrawableRes
+import com.waveanime.ui.theme.WaveIcons
 
 enum class NavItem(
     val title: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
+    @DrawableRes val selectedIcon: Int,
+    @DrawableRes val unselectedIcon: Int
 ) {
-    HOME("Accueil", Icons.Rounded.Home, Icons.Outlined.Home),
-    WAVELISTS("Wavelists", Icons.Rounded.Bookmarks, Icons.Outlined.Bookmarks),
-    CATALOG("Catalogue", Icons.Rounded.Subscriptions, Icons.Outlined.Subscriptions),
-    PROFILE("Toi", Icons.Rounded.AccountCircle, Icons.Outlined.AccountCircle)
+    HOME("Accueil", WaveIcons.HomeFilled, WaveIcons.Home),
+    WAVELISTS("Wavelists", WaveIcons.BookmarksFilled, WaveIcons.Bookmarks),
+    CATALOG("Catalogue", WaveIcons.SubscriptionsFilled, WaveIcons.Subscriptions),
+    PROFILE("Toi", WaveIcons.AccountCircleFilled, WaveIcons.AccountCircle)
 }

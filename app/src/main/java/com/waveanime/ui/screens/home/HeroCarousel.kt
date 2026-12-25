@@ -10,11 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.material3.carousel.CarouselItemScope
@@ -40,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.waveanime.data.model.HeroItem
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.WaveAsyncImage
+import com.waveanime.ui.theme.WaveIcon
+import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import kotlinx.coroutines.CancellationException
@@ -297,8 +294,8 @@ fun HeroCarousel(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LocalFireDepartment,
+                                    WaveIcon(
+                                        icon = WaveIcons.LocalFireDepartment,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(13.dp)
@@ -334,8 +331,8 @@ fun HeroCarousel(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
+                                WaveIcon(
+                                    icon = WaveIcons.PlayArrow,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(20.dp)
@@ -365,8 +362,8 @@ fun HeroCarousel(
                                     .weight(1f)
                                     .height(46.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Info,
+                                WaveIcon(
+                                    icon = WaveIcons.Info,
                                     contentDescription = null,
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -387,8 +384,8 @@ fun HeroCarousel(
                                 ),
                                 modifier = Modifier.size(46.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Share,
+                                WaveIcon(
+                                    icon = WaveIcons.Share,
                                     contentDescription = "Partager l'anime"
                                 )
                             }

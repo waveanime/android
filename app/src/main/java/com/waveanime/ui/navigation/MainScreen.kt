@@ -3,6 +3,7 @@ package com.waveanime.ui.navigation
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -21,9 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,7 +33,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -66,6 +63,8 @@ import com.waveanime.ui.screens.profile.ProfileScreen
 import com.waveanime.ui.screens.profile.QrScannerScreen
 import com.waveanime.ui.screens.watch.WatchScreen
 import com.waveanime.ui.theme.RatingStarColor
+import com.waveanime.ui.theme.WaveIcon
+import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
@@ -281,7 +280,7 @@ fun MainScreen(
                                             shape = CircleShape,
                                             modifier = Modifier.tvFocusOutline(shape = CircleShape)
                                         ) {
-                                            Icon(Icons.Rounded.Search, contentDescription = null)
+                                            WaveIcon(WaveIcons.Search, contentDescription = null)
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text("Rechercher")
                                         }
@@ -290,7 +289,7 @@ fun MainScreen(
                                             onClick = { pushOverlay(AppOverlay.Search) },
                                             modifier = Modifier.tvFocusOutline(shape = CircleShape)
                                         ) {
-                                            Icon(Icons.Rounded.Search, contentDescription = "Rechercher")
+                                            WaveIcon(WaveIcons.Search, contentDescription = "Rechercher")
                                         }
                                     }
                                 }
@@ -310,8 +309,8 @@ fun MainScreen(
                                                 size = 24.dp
                                             )
                                         } else {
-                                            Icon(
-                                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                            WaveIcon(
+                                                icon = if (isSelected) item.selectedIcon else item.unselectedIcon,
                                                 contentDescription = item.title
                                             )
                                         }
@@ -425,8 +424,8 @@ private fun ExpressiveFloatingBottomNavigation(
             FloatingToolbarDefaults.VibrantFloatingActionButton(
                 onClick = onSearchClick
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
+                WaveIcon(
+                    icon = WaveIcons.Search,
                     contentDescription = "Rechercher"
                 )
             }
@@ -501,8 +500,8 @@ private fun ExpressiveFloatingBottomNavigation(
                                 size = 22.dp
                             )
                         } else {
-                            Icon(
-                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                            WaveIcon(
+                                icon = if (isSelected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = item.title,
                                 tint = contentColor,
                                 modifier = Modifier.size(21.dp)
@@ -583,7 +582,7 @@ private fun ScreenContent(
             )
 
             NavItem.WAVELISTS -> ComingSoonScreen(
-                icon = Icons.Rounded.Bookmarks,
+                icon = WaveIcons.BookmarksFilled,
                 title = "Mes Wavelists",
                 description = "Crée et organise tes listes d'animes à regarder, en cours et terminés."
             )
@@ -635,7 +634,7 @@ private fun SearchScaffold(
                             onClick = onClose,
                             modifier = Modifier.tvFocusOutline(shape = CircleShape)
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour")
+                            WaveIcon(WaveIcons.ArrowBack, contentDescription = "Retour")
                         }
 
                         TextField(
@@ -662,7 +661,7 @@ private fun SearchScaffold(
                                 onClick = { onQueryChange("") },
                                 modifier = Modifier.tvFocusOutline(shape = CircleShape)
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Effacer")
+                                WaveIcon(WaveIcons.Close, contentDescription = "Effacer")
                             }
                         }
                     }
@@ -698,8 +697,8 @@ private fun SearchScaffold(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier.size(64.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
+                            WaveIcon(
+                                icon = WaveIcons.Search,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(16.dp)
@@ -731,8 +730,8 @@ private fun SearchScaffold(
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.size(60.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WifiOff,
+                            WaveIcon(
+                                icon = WaveIcons.WifiOff,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.padding(14.dp)
@@ -838,8 +837,8 @@ private fun SearchResultRow(anime: SearchAnimeItem, onClick: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Star,
+                            WaveIcon(
+                                icon = WaveIcons.StarFilled,
                                 contentDescription = null,
                                 tint = RatingStarColor,
                                 modifier = Modifier.size(14.dp)
@@ -859,7 +858,7 @@ private fun SearchResultRow(anime: SearchAnimeItem, onClick: () -> Unit) {
 
 @Composable
 private fun ComingSoonScreen(
-    icon: ImageVector,
+    @DrawableRes icon: Int,
     title: String,
     description: String
 ) {
@@ -884,8 +883,8 @@ private fun ComingSoonScreen(
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     modifier = Modifier.size(72.dp)
                 ) {
-                    Icon(
-                        imageVector = icon,
+                    WaveIcon(
+                        icon = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onTertiaryContainer,
                         modifier = Modifier.padding(18.dp)

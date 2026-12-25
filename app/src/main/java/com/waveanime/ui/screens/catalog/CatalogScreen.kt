@@ -8,11 +8,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -29,6 +24,8 @@ import com.waveanime.data.model.SearchAnimeItem
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.theme.RatingStarColor
+import com.waveanime.ui.theme.WaveIcon
+import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
@@ -84,7 +81,7 @@ fun CatalogScreen(
                     onClick = { showFilterModal = true },
                     modifier = Modifier.tvFocusOutline(shape = CircleShape)
                 ) {
-                    Icon(Icons.Rounded.FilterList, contentDescription = "Trier et filtrer")
+                    WaveIcon(WaveIcons.FilterList, contentDescription = "Trier et filtrer")
                 }
             }
 
@@ -100,8 +97,8 @@ fun CatalogScreen(
                             onClick = { viewModel.resetFilters() },
                             label = { Text("Réinitialiser") },
                             trailingIcon = {
-                                Icon(
-                                    Icons.Rounded.Close,
+                                WaveIcon(
+                                    WaveIcons.Close,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -153,8 +150,8 @@ fun CatalogScreen(
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.size(60.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WifiOff,
+                            WaveIcon(
+                                icon = WaveIcons.WifiOff,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.padding(14.dp)
@@ -427,8 +424,8 @@ private fun CatalogItemCard(anime: SearchAnimeItem, onClick: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Star,
+                            WaveIcon(
+                                icon = WaveIcons.StarFilled,
                                 contentDescription = null,
                                 tint = RatingStarColor,
                                 modifier = Modifier.size(11.dp)

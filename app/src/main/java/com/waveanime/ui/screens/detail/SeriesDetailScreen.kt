@@ -10,15 +10,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.StarHalf
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,6 +31,8 @@ import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.EpisodeCard
 import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.components.toEpisodeCardData
+import com.waveanime.ui.theme.WaveIcon
+import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
@@ -97,8 +90,8 @@ fun SeriesDetailScreen(
                             color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier.size(60.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.WifiOff,
+                            WaveIcon(
+                                icon = WaveIcons.WifiOff,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.padding(14.dp)
@@ -145,8 +138,8 @@ fun SeriesDetailScreen(
                             CircleShape
                         )
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    WaveIcon(
+                        icon = WaveIcons.ArrowBack,
                         contentDescription = "Retour",
                         tint = backIconTint
                     )
@@ -490,12 +483,12 @@ private fun DetailContent(
                     ) {
                         for (star in 1..5) {
                             val icon = when {
-                                rating.average >= star - 0.25 -> Icons.Rounded.Star
-                                rating.average >= star - 0.75 -> Icons.AutoMirrored.Rounded.StarHalf
-                                else -> Icons.Rounded.StarOutline
+                                rating.average >= star - 0.25 -> WaveIcons.StarFilled
+                                rating.average >= star - 0.75 -> WaveIcons.StarHalf
+                                else -> WaveIcons.Star
                             }
-                            Icon(
-                                imageVector = icon,
+                            WaveIcon(
+                                icon = icon,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(26.dp)
@@ -550,8 +543,8 @@ private fun DetailContent(
                                         .height(48.dp)
                                         .tvFocusOutline(shape = CircleShape, focusedScale = 1.02f)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PlayArrow,
+                                    WaveIcon(
+                                        icon = WaveIcons.PlayArrow,
                                         contentDescription = null,
                                         modifier = Modifier.size(SplitButtonDefaults.LeadingIconSize)
                                     )
@@ -578,8 +571,8 @@ private fun DetailContent(
                                         .height(48.dp)
                                         .tvFocusOutline(shape = CircleShape)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    WaveIcon(
+                                        icon = WaveIcons.KeyboardArrowDown,
                                         contentDescription = "Autres options de lecture",
                                         modifier = Modifier
                                             .size(SplitButtonDefaults.TrailingIconSize)
@@ -620,8 +613,8 @@ private fun DetailContent(
                             .size(48.dp)
                             .tvFocusOutline(shape = CircleShape)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
+                        WaveIcon(
+                            icon = WaveIcons.Share,
                             contentDescription = "Partager l'anime"
                         )
                     }

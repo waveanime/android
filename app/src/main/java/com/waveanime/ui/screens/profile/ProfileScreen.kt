@@ -3,6 +3,7 @@ package com.waveanime.ui.screens.profile
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.DrawableRes
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,10 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -30,7 +27,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +43,8 @@ import com.waveanime.data.model.UserProfile
 import com.waveanime.data.model.UserSession
 import com.waveanime.data.util.DateFormatters
 import com.waveanime.ui.components.WaveAsyncImage
+import com.waveanime.ui.theme.WaveIcon
+import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
@@ -170,8 +168,8 @@ private fun SignedOutContent(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.size(68.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountCircle,
+                        WaveIcon(
+                            icon = WaveIcons.AccountCircleFilled,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(16.dp)
@@ -229,8 +227,8 @@ private fun SignedOutContent(
                                 .height(52.dp)
                                 .tvFocusOutline(shape = CircleShape)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Forum,
+                            WaveIcon(
+                                icon = WaveIcons.Forum,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -250,8 +248,8 @@ private fun SignedOutContent(
                                 .height(48.dp)
                                 .tvFocusOutline(shape = CircleShape)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.QrCode2,
+                            WaveIcon(
+                                icon = WaveIcons.QrCode2,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -457,8 +455,8 @@ private fun SignedInSettingsContent(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ErrorOutline,
+                            WaveIcon(
+                                icon = WaveIcons.Error,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -489,7 +487,7 @@ private fun SignedInSettingsContent(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 SettingsIconBadge(
-                                    icon = Icons.Rounded.RecordVoiceOver,
+                                    icon = WaveIcons.RecordVoiceOver,
                                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                                     iconTint = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -561,7 +559,7 @@ private fun SignedInSettingsContent(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 SettingsIconBadge(
-                                    icon = Icons.Rounded.Subtitles,
+                                    icon = WaveIcons.Subtitles,
                                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                     iconTint = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
@@ -621,7 +619,7 @@ private fun SignedInSettingsContent(
 
                     SettingsSwitchItem(
                         shape = MiddleGroupShape,
-                        icon = Icons.Rounded.History,
+                        icon = WaveIcons.History,
                         title = "Passer le récapitulatif",
                         subtitle = "Saute automatiquement le résumé au début",
                         checked = prefs.skipPrev,
@@ -630,7 +628,7 @@ private fun SignedInSettingsContent(
 
                     SettingsSwitchItem(
                         shape = MiddleGroupShape,
-                        icon = Icons.Rounded.SkipNext,
+                        icon = WaveIcons.SkipNext,
                         title = "Passer l'intro (OP)",
                         subtitle = "Saute automatiquement le générique de début",
                         checked = prefs.skipOp,
@@ -639,7 +637,7 @@ private fun SignedInSettingsContent(
 
                     SettingsSwitchItem(
                         shape = BottomGroupShape,
-                        icon = Icons.Rounded.FastForward,
+                        icon = WaveIcons.FastForward,
                         title = "Passer l'outro (ED)",
                         subtitle = "Saute automatiquement le générique de fin",
                         checked = prefs.skipEd,
@@ -654,7 +652,7 @@ private fun SignedInSettingsContent(
                     if (!isTv) {
                         SettingsActionItem(
                             shape = TopGroupShape,
-                            icon = Icons.Rounded.QrCodeScanner,
+                            icon = WaveIcons.QrCodeScanner,
                             iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
                             iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
                             title = "Connecter un appareil",
@@ -672,7 +670,7 @@ private fun SignedInSettingsContent(
 
                     SettingsActionItem(
                         shape = if (isTv) SingleGroupShape else BottomGroupShape,
-                        icon = Icons.Rounded.Devices,
+                        icon = WaveIcons.Devices,
                         iconContainer = MaterialTheme.colorScheme.secondaryContainer,
                         iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                         title = "Sessions actives",
@@ -690,18 +688,18 @@ private fun SignedInSettingsContent(
                 SettingsSection(title = "À propos") {
                     SettingsActionItem(
                         shape = TopGroupShape,
-                        icon = Icons.Rounded.Code,
+                        icon = WaveIcons.Code,
                         iconContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
                         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                         title = "WaveAnime v${BuildConfig.VERSION_NAME}",
                         subtitle = "Voir le code source sur GitHub",
-                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        trailingIcon = WaveIcons.OpenInNew,
                         onClick = { openExternalUrl(context, REPO_GITHUB_URL) }
                     )
 
                     SettingsActionItem(
                         shape = BottomGroupShape,
-                        icon = Icons.AutoMirrored.Rounded.Logout,
+                        icon = WaveIcons.Logout,
                         iconContainer = MaterialTheme.colorScheme.errorContainer,
                         iconTint = MaterialTheme.colorScheme.onErrorContainer,
                         title = "Se déconnecter",
@@ -814,7 +812,7 @@ private fun SignedInSettingsContent(
                             fontWeight = FontWeight.Bold
                         )
                         IconButton(onClick = onRefreshSessions) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser")
+                            WaveIcon(WaveIcons.Refresh, contentDescription = "Actualiser")
                         }
                     }
                     sessionsBody()
@@ -838,7 +836,7 @@ private fun SignedInSettingsContent(
     if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
-            icon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
+            icon = { WaveIcon(WaveIcons.Logout, contentDescription = null) },
             title = { Text("Se déconnecter ?") },
             text = { Text("Ta session sera fermée sur cet appareil.") },
             confirmButton = {
@@ -1035,7 +1033,7 @@ private fun SettingsSection(
 
 @Composable
 private fun SettingsIconBadge(
-    icon: ImageVector,
+    @DrawableRes icon: Int,
     containerColor: Color,
     iconTint: Color
 ) {
@@ -1045,8 +1043,8 @@ private fun SettingsIconBadge(
         modifier = Modifier.size(40.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
+            WaveIcon(
+                icon = icon,
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(20.dp)
@@ -1058,7 +1056,7 @@ private fun SettingsIconBadge(
 @Composable
 private fun SettingsSwitchItem(
     shape: Shape,
-    icon: ImageVector,
+    @DrawableRes icon: Int,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -1109,13 +1107,13 @@ private fun SettingsSwitchItem(
 @Composable
 private fun SettingsActionItem(
     shape: Shape,
-    icon: ImageVector,
+    @DrawableRes icon: Int,
     iconContainer: Color,
     iconTint: Color,
     title: String,
     subtitle: String,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
-    trailingIcon: ImageVector? = Icons.Rounded.ChevronRight,
+    @DrawableRes trailingIcon: Int? = WaveIcons.ChevronRight,
     enabled: Boolean = true,
     onClick: (() -> Unit)?
 ) {
@@ -1161,8 +1159,8 @@ private fun SettingsActionItem(
                 )
             }
             if (trailingIcon != null && onClick != null) {
-                Icon(
-                    imageVector = trailingIcon,
+                WaveIcon(
+                    icon = trailingIcon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
@@ -1194,11 +1192,11 @@ private fun SessionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = if (session.os?.contains("Android", ignoreCase = true) == true) {
-                    Icons.Rounded.PhoneAndroid
+            WaveIcon(
+                icon = if (session.os?.contains("Android", ignoreCase = true) == true) {
+                    WaveIcons.PhoneAndroid
                 } else {
-                    Icons.Rounded.Devices
+                    WaveIcons.Devices
                 },
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
@@ -1250,8 +1248,8 @@ private fun SessionRow(
             }
             if (!isCurrent) {
                 IconButton(onClick = onRevoke) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
+                    WaveIcon(
+                        icon = WaveIcons.Delete,
                         contentDescription = "Révoquer la session",
                         tint = MaterialTheme.colorScheme.error
                     )
@@ -1275,7 +1273,7 @@ private fun PairRemoteDeviceDialog(
 
     AlertDialog(
         onDismissRequest = { onDismiss(activeClaimedCode) },
-        icon = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null) },
+        icon = { WaveIcon(WaveIcons.QrCodeScanner, contentDescription = null) },
         title = { Text("Connecter un appareil") },
         text = {
             Column(
@@ -1311,8 +1309,8 @@ private fun PairRemoteDeviceDialog(
                         )
 
                         TextButton(onClick = onLaunchQrScan) {
-                            Icon(
-                                imageVector = Icons.Rounded.QrCodeScanner,
+                            WaveIcon(
+                                icon = WaveIcons.QrCodeScanner,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1375,8 +1373,8 @@ private fun PairRemoteDeviceDialog(
                     }
 
                     is RemoteApproveState.Approved -> {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
+                        WaveIcon(
+                            icon = WaveIcons.CheckCircle,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(44.dp)
