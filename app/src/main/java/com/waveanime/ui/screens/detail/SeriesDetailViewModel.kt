@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.waveanime.data.api.ApiClient
 import com.waveanime.data.model.SeriesDetailResponse
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -19,6 +21,7 @@ class SeriesDetailViewModel : ViewModel() {
     val uiState = _uiState.asStateFlow()
 
     private var currentSerieId: String? = null
+    private var fetchJob: Job? = null
 
     fun loadSeries(serieId: String) {
         if (currentSerieId == serieId && _uiState.value is SeriesDetailUiState.Success) return
@@ -31,13 +34,16 @@ class SeriesDetailViewModel : ViewModel() {
     }
 
     private fun fetchDetail(serieId: String) {
-        viewModelScope.launch {
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
             _uiState.value = SeriesDetailUiState.Loading
             try {
                 val detail = ApiClient.getSeriesDetail(serieId)
                 _uiState.value = SeriesDetailUiState.Success(detail)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _uiState.value = SeriesDetailUiState.Error(e.localizedMessage ?: "Impossible de charger l'anime")
+                _uiState.value = SeriesDetailUiState.Error(ApiClient.toUserMessage(e))
             }
         }
     }
