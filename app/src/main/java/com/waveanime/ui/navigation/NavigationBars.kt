@@ -34,6 +34,7 @@ import com.waveanime.R
 import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
+import com.waveanime.ui.theme.WaveLogoFontFamily
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
 import dev.chrisbanes.haze.HazeState
@@ -61,27 +62,21 @@ internal fun TvTopNavigationBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Brand logo on the left
+        // Brand logo on the left (theme-tinted wave without circle + InkVerse font)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                    contentDescription = "WaveAnime",
-                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimaryContainer),
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            Image(
+                painter = painterResource(id = R.drawable.ic_wave_logo),
+                contentDescription = "WaveAnime",
+                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.size(32.dp)
+            )
             Text(
                 text = "WaveAnime",
+                fontFamily = WaveLogoFontFamily,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }

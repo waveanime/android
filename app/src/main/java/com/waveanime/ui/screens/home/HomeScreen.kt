@@ -25,6 +25,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +45,7 @@ import com.waveanime.ui.components.WaveErrorState
 import com.waveanime.ui.components.toEpisodeCardData
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
+import com.waveanime.ui.theme.WaveLogoFontFamily
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
@@ -64,42 +66,10 @@ fun HomeScreen(
     val isTv = rememberIsTv()
     val listState = rememberLazyListState()
     val refreshState = rememberPullToRefreshState()
+    val topBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // Clean mobile top bar sitting above the framed Hero card (just like the Web app)
-        if (!isTv) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                        contentDescription = "WaveAnime",
-                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimaryContainer),
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                Text(
-                    text = "WaveAnime",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 21.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
-
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    val bodyContent: @Composable (Modifier) -> Unit = { bodyModifier ->
+        Box(modifier = bodyModifier.fillMaxSize()) {
             when (val uiState = state) {
                 is HomeUiState.Loading -> {
                     ContainedLoadingIndicator(modifier = Modifier.align(Alignment.Center))
@@ -145,6 +115,48 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (isTv) {
+        bodyContent(modifier)
+    } else {
+        Scaffold(
+            modifier = modifier
+                .fillMaxSize()
+                .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_wave_logo),
+                                contentDescription = "WaveAnime",
+                                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.size(30.dp)
+                            )
+                            Text(
+                                text = "WaveAnime",
+                                fontFamily = WaveLogoFontFamily,
+                                fontSize = 23.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                    ),
+                    scrollBehavior = topBarScrollBehavior
+                )
+            }
+        ) { innerPadding ->
+            bodyContent(Modifier.padding(top = innerPadding.calculateTopPadding()))
         }
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -281,8 +282,20 @@ fun MainScreen(
         } else {
             // Mobile: Base tab navigation stays mounted underneath so scroll state persists & predictive back reveals it
             val hazeState = rememberHazeState()
+            val mobileTopBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+            LaunchedEffect(selectedTab) {
+                mobileTopBarScrollBehavior.state.heightOffset = 0f
+            }
             Scaffold(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (selectedTab != NavItem.HOME) {
+                            Modifier.nestedScroll(mobileTopBarScrollBehavior.nestedScrollConnection)
+                        } else {
+                            Modifier
+                        }
+                    ),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
@@ -296,8 +309,10 @@ fun MainScreen(
                                 )
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-                            )
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                            ),
+                            scrollBehavior = mobileTopBarScrollBehavior
                         )
                     }
                 },
