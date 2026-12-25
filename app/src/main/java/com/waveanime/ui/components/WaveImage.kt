@@ -20,6 +20,9 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import com.waveanime.data.api.ApiClient
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 object WaveImageLoader {
     @Volatile
@@ -30,7 +33,13 @@ object WaveImageLoader {
         synchronized(this) {
             if (initialized) return
             val appContext = context.applicationContext
+            val imageOkHttpClient = OkHttpClient.Builder()
+                .dns(ApiClient.preferIpv4Dns)
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .build()
             val loader = ImageLoader.Builder(appContext)
+                .okHttpClient(imageOkHttpClient)
                 .components {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         add(ImageDecoderDecoder.Factory())

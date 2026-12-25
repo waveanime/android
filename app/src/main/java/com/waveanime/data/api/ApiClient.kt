@@ -46,10 +46,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.net.ConnectException
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import java.net.UnknownHostException
@@ -73,12 +76,32 @@ object ApiClient {
         explicitNulls = false
     }
 
+    /**
+     * Prefer IPv4 addresses over IPv6 while preserving IPv6 fallback (fixes Android TV
+     * emulator & dual-stack routers where virtual/broken IPv6 routes stall TCP connect).
+     */
+    val preferIpv4Dns: Dns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            return Dns.SYSTEM.lookup(hostname).sortedBy { it !is Inet4Address }
+        }
+    }
+
+    private val apiOkHttpClient = OkHttpClient.Builder()
+        .dns(preferIpv4Dns)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .build()
+
     private val client = HttpClient(OkHttp) {
+        engine {
+            preconfigured = apiOkHttpClient
+        }
         expectSuccess = true
         install(HttpTimeout) {
             connectTimeoutMillis = 10_000
-            requestTimeoutMillis = 15_000
-            socketTimeoutMillis = 15_000
+            requestTimeoutMillis = 20_000
+            socketTimeoutMillis = 20_000
         }
         install(ContentNegotiation) {
             json(jsonConfig)
@@ -91,6 +114,7 @@ object ApiClient {
     }
 
     private val sseOkHttpClient = OkHttpClient.Builder()
+        .dns(preferIpv4Dns)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(6, TimeUnit.MINUTES)
         .build()

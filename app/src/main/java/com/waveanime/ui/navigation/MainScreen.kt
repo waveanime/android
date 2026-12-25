@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,14 +35,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.waveanime.R
 import com.waveanime.data.api.ApiClient
 import com.waveanime.data.auth.AuthCallbackBus
 import com.waveanime.data.auth.OAuthCallbackEvent
@@ -81,7 +84,6 @@ import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import java.util.Locale
 
 private sealed interface AppOverlay {
@@ -295,79 +297,23 @@ fun MainScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         // Base tab navigation stays mounted underneath so scroll state persists & predictive back reveals it
         if (isTv) {
-            // Android TV: MD3 Expressive WideNavigationRail (expands smoothly on D-Pad focus)
-            val railState = rememberWideNavigationRailState(WideNavigationRailValue.Collapsed)
-            val railScope = rememberCoroutineScope()
-            val isRailExpanded = railState.targetValue == WideNavigationRailValue.Expanded
-
-            Row(modifier = Modifier.fillMaxSize()) {
-                WideNavigationRail(
-                    state = railState,
-                    modifier = Modifier.onFocusChanged { focusState ->
-                        railScope.launch {
-                            if (focusState.hasFocus) {
-                                railState.expand()
-                            } else {
-                                railState.collapse()
-                            }
-                        }
-                    },
-                    header = {
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            if (isRailExpanded) {
-                                FilledTonalButton(
-                                    onClick = { pushOverlay(AppOverlay.Search) },
-                                    shape = CircleShape,
-                                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                                ) {
-                                    WaveIcon(WaveIcons.Search, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Rechercher")
-                                }
-                            } else {
-                                FilledTonalIconButton(
-                                    onClick = { pushOverlay(AppOverlay.Search) },
-                                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                                ) {
-                                    WaveIcon(WaveIcons.Search, contentDescription = "Rechercher")
-                                }
-                            }
-                        }
-                    }
-                ) {
-                    NavItem.entries.forEach { item ->
-                        val isSelected = selectedTab == item
-                        WideNavigationRailItem(
-                            railExpanded = isRailExpanded,
-                            selected = isSelected,
-                            onClick = { selectedTab = item },
-                            icon = {
-                                if (item == NavItem.PROFILE && userAvatarUrl != null) {
-                                    NavbarUserAvatar(
-                                        avatarUrl = userAvatarUrl,
-                                        isSelected = isSelected,
-                                        size = 24.dp
-                                    )
-                                } else {
-                                    WaveIcon(
-                                        icon = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = item.title
-                                    )
-                                }
-                            },
-                            label = { Text(item.title) },
-                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                        )
-                    }
-                }
+            // Android TV: Clean Top Pill Navbar (full-width cinema canvas below, zero left-rail crowding)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            ) {
+                TvTopNavigationBar(
+                    selectedTab = selectedTab,
+                    userAvatarUrl = userAvatarUrl,
+                    onSelectTab = { selectedTab = it },
+                    onSearchClick = { pushOverlay(AppOverlay.Search) }
+                )
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight()
+                        .fillMaxWidth()
                 ) {
                     ScreenContent(
                         selectedItem = selectedTab,
@@ -497,6 +443,148 @@ fun MainScreen(
                     RenderOverlay(topOverlay)
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TvTopNavigationBar(
+    selectedTab: NavItem,
+    userAvatarUrl: String?,
+    onSelectTab: (NavItem) -> Unit,
+    onSearchClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Brand logo on the left
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                    contentDescription = "WaveAnime",
+                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimaryContainer),
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Text(
+                text = "WaveAnime",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        // Centered MD3 Expressive floating pill bar for D-Pad navigation
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                CircleShape
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                NavItem.entries.forEach { item ->
+                    val isSelected = selectedTab == item
+                    val bgColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "tvTopTabBg"
+                    )
+                    val fgColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "tvTopTabFg"
+                    )
+
+                    Surface(
+                        color = bgColor,
+                        shape = CircleShape,
+                        modifier = Modifier.tvClickable(
+                            shape = CircleShape,
+                            focusedScale = 1.06f,
+                            onClick = { onSelectTab(item) }
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (item == NavItem.PROFILE && userAvatarUrl != null) {
+                                NavbarUserAvatar(
+                                    avatarUrl = userAvatarUrl,
+                                    isSelected = isSelected,
+                                    size = 22.dp
+                                )
+                            } else {
+                                WaveIcon(
+                                    icon = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                    contentDescription = item.title,
+                                    tint = fgColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = fgColor
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Detached Search pill on the right
+        FilledTonalButton(
+            onClick = onSearchClick,
+            shape = CircleShape,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+            modifier = Modifier.tvFocusOutline(shape = CircleShape, focusedScale = 1.06f)
+        ) {
+            WaveIcon(
+                icon = WaveIcons.Search,
+                contentDescription = "Rechercher",
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Rechercher",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
