@@ -132,8 +132,8 @@ fun EpisodeCard(
     var showContextMenu by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
 
-    val cardShape = RoundedCornerShape(22.dp)
-    val thumbShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(20.dp)
+    val thumbShape = RoundedCornerShape(14.dp)
 
     fun openContextMenu() {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -147,17 +147,22 @@ fun EpisodeCard(
         ),
         modifier = modifier.tvCombinedClickable(
             shape = cardShape,
-            focusedScale = if (useLargeThumbnail) 1.02f else 1.04f,
+            focusedScale = 1.02f,
             onClick = onPlayClick,
             onLongClick = { openContextMenu() }
         )
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Framed 16:9 thumbnail with MD3E badges & wavy progress
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Compact horizontal 16:9 thumbnail on the left
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 6.dp, end = 6.dp, top = 6.dp)
+                    .width(146.dp)
                     .aspectRatio(16f / 9f)
                     .clip(thumbShape)
             ) {
@@ -173,87 +178,72 @@ fun EpisodeCard(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Subtle bottom scrim so badges and progress are always legible
+                // Subtle bottom gradient for duration / progress legibility
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp)
+                        .height(38.dp)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
                             )
                         )
                 )
 
-                // Top-left episode pill badge (S1 • Ép. 12) + optional status/count pill
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                // Status / multi-episode pill in top-left if relevant
+                if (episode.estimatedReleaseTimestamp != null) {
                     Surface(
-                        color = Color.Black.copy(alpha = 0.68f),
-                        shape = CircleShape
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
                     ) {
                         Text(
-                            text = "S${episode.seasonNumber} • Ép. ${episode.formattedNumber}",
+                            text = "Encodage",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
-
-                    if (episode.estimatedReleaseTimestamp != null) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = CircleShape
-                        ) {
-                            Text(
-                                text = "Encodage",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    } else if ((episode.recentEpisodeCount ?: 0) > 1 && showSeriesTitleAsPrimary) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = CircleShape
-                        ) {
-                            Text(
-                                text = "+${episode.recentEpisodeCount!! - 1} ép.",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
+                } else if ((episode.recentEpisodeCount ?: 0) > 1 && showSeriesTitleAsPrimary) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                    ) {
+                        Text(
+                            text = "+${episode.recentEpisodeCount!! - 1} ép.",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
                     }
                 }
 
-                // Centered expressive play badge
+                // Centered compact expressive play pill
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
                     shadowElevation = 2.dp,
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(44.dp)
+                        .size(34.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = if (episode.hasProgress) "Reprendre" else "Lire",
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(9.dp)
+                        modifier = Modifier.padding(6.dp)
                     )
                 }
 
-                // Bottom-right duration or remaining time badge
+                // Bottom-right duration / remaining time badge
                 val durationBadge = remember(episode.durationSeconds, episode.progressSeconds) {
                     if (episode.hasProgress) {
                         val remainingMin = ((episode.durationSeconds - (episode.progressSeconds ?: 0.0))
@@ -270,8 +260,8 @@ fun EpisodeCard(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(
-                                end = 8.dp,
-                                bottom = if (episode.hasProgress) 14.dp else 8.dp
+                                end = 6.dp,
+                                bottom = if (episode.hasProgress) 11.dp else 6.dp
                             )
                     ) {
                         Text(
@@ -279,63 +269,66 @@ fun EpisodeCard(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
 
-                // MD3E wavy progress indicator when episode has resume progress
+                // MD3E wavy progress indicator when episode has progress
                 if (episode.hasProgress) {
                     LinearWavyProgressIndicator(
                         progress = { episode.progressFraction },
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = Color.White.copy(alpha = 0.3f)
                     )
                 }
             }
 
-            // Text content + overflow context menu button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            // Right text column
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    val primaryText = if (showSeriesTitleAsPrimary) {
-                        episode.serieTitle
-                    } else {
-                        episode.cleanEpisodeTitle ?: "Épisode ${episode.formattedNumber}"
-                    }
+                Text(
+                    text = "S${episode.seasonNumber} • Ép. ${episode.formattedNumber}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
 
-                    val secondaryText = if (showSeriesTitleAsPrimary) {
-                        episode.cleanEpisodeTitle ?: "Saison ${episode.seasonNumber} • Épisode ${episode.formattedNumber}"
-                    } else {
-                        buildString {
-                            append("Épisode ${episode.formattedNumber}")
-                            val dur = formatEpisodeDuration(episode.durationSeconds)
-                            if (dur.isNotBlank()) append(" • $dur")
-                            episode.views?.takeIf { it > 0L }?.let { v ->
-                                append(" • $v vue${if (v > 1L) "s" else ""}")
-                            }
+                val primaryText = if (showSeriesTitleAsPrimary) {
+                    episode.serieTitle
+                } else {
+                    episode.cleanEpisodeTitle ?: "Épisode ${episode.formattedNumber}"
+                }
+
+                Text(
+                    text = primaryText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                val secondaryText = if (showSeriesTitleAsPrimary) {
+                    episode.cleanEpisodeTitle
+                } else {
+                    buildString {
+                        val dur = formatEpisodeDuration(episode.durationSeconds)
+                        if (dur.isNotBlank()) append(dur)
+                        episode.views?.takeIf { it > 0L }?.let { v ->
+                            if (isNotEmpty()) append(" • ")
+                            append("$v vue${if (v > 1L) "s" else ""}")
                         }
-                    }
+                    }.takeIf { it.isNotBlank() }
+                }
 
-                    Text(
-                        text = primaryText,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = if (useLargeThumbnail) 2 else 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (!secondaryText.isNullOrBlank()) {
                     Text(
                         text = secondaryText,
                         style = MaterialTheme.typography.bodySmall,
@@ -344,19 +337,20 @@ fun EpisodeCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
 
-                if (!isTv) {
-                    IconButton(
-                        onClick = { showContextMenu = true },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "Options de l'épisode",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+            // Overflow context menu button (mobile)
+            if (!isTv) {
+                IconButton(
+                    onClick = { showContextMenu = true },
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Options de l'épisode",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -434,7 +428,6 @@ fun EpisodeCard(
                         .padding(bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Compact episode header preview inside sheet
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -481,7 +474,6 @@ fun EpisodeCard(
         }
     }
 
-    // Episode details info dialog
     if (showInfoDialog) {
         AlertDialog(
             onDismissRequest = { showInfoDialog = false },

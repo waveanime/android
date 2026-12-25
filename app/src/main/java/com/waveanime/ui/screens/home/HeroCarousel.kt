@@ -74,13 +74,14 @@ fun HeroCarousel(
     )
     val coroutineScope = rememberCoroutineScope()
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
-    val isScrollInProgress = pagerState.isScrollInProgress
     var isHeroFocused by remember { mutableStateOf(false) }
 
     val progress = remember { Animatable(0f) }
 
-    LaunchedEffect(pagerState.currentPage, isScrollInProgress, isDragged, isHeroFocused) {
-        if (!isScrollInProgress && !isDragged && !isHeroFocused && heroes.size > 1) {
+    // Auto-scroll timer (do NOT key on isScrollInProgress, or animateScrollToPage cancels itself on frame 1!)
+    val shouldPauseAutoScroll = isDragged || (isTv && isHeroFocused)
+    LaunchedEffect(pagerState.currentPage, shouldPauseAutoScroll, heroes.size) {
+        if (!shouldPauseAutoScroll && heroes.size > 1) {
             try {
                 progress.snapTo(0f)
                 progress.animateTo(
@@ -412,49 +413,44 @@ fun HeroCarousel(
             }
         }
 
-        // Frosted pill container for progress indicators
+        // Larger borderless progress pills
         if (heroes.size > 1) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
-                shape = CircleShape,
+            Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 12.dp)
+                    .padding(bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(heroes.size) { index ->
-                        val isSelected = pagerState.currentPage == index
-                        if (isSelected) {
+                repeat(heroes.size) { index ->
+                    val isSelected = pagerState.currentPage == index
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .height(8.dp)
+                                .width(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f))
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .height(5.dp)
-                                    .width(32.dp)
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(if (shouldPauseAutoScroll) 1f else progress.value)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxWidth(if (isDragged || isHeroFocused) 1f else progress.value)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                )
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .height(5.dp)
-                                    .width(7.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f))
-                                    .clickable {
-                                        coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                                    }
+                                    .background(MaterialTheme.colorScheme.primary)
                             )
                         }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .height(8.dp)
+                                .width(10.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f))
+                                .clickable {
+                                    coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                                }
+                        )
                     }
                 }
             }

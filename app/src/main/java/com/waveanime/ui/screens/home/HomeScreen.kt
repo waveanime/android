@@ -207,7 +207,7 @@ private fun HomeContent(
                                 onSeriesClick = { onAnimeClick(item.serieId) },
                                 showSeriesTitleAsPrimary = true,
                                 useLargeThumbnail = false,
-                                modifier = Modifier.width(268.dp)
+                                modifier = Modifier.width(316.dp)
                             )
                         }
                     }
@@ -229,7 +229,7 @@ private fun HomeContent(
                                 onSeriesClick = { onAnimeClick(item.serieId) },
                                 showSeriesTitleAsPrimary = true,
                                 useLargeThumbnail = false,
-                                modifier = Modifier.width(268.dp)
+                                modifier = Modifier.width(316.dp)
                             )
                         }
                     }

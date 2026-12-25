@@ -213,8 +213,7 @@ private fun DetailContent(
     val isTv = rememberIsTv()
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val episodeColumns = when {
-        screenWidthDp >= 960 -> 3
-        isTv || screenWidthDp >= 600 -> 2
+        isTv || screenWidthDp >= 720 -> 2
         else -> 1
     }
 
@@ -633,10 +632,10 @@ private fun DetailContent(
                         episode = episode.toEpisodeCardData(data.serie.displayTitle),
                         onPlayClick = { onEpisodeClick(episode.id) },
                         showSeriesTitleAsPrimary = false,
-                        useLargeThumbnail = true,
+                        useLargeThumbnail = false,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 7.dp)
+                            .padding(horizontal = 16.dp, vertical = 5.dp)
                     )
                 }
             } else {
@@ -645,15 +644,15 @@ private fun DetailContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 7.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(horizontal = 16.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         rowEpisodes.forEach { episode ->
                             EpisodeCard(
                                 episode = episode.toEpisodeCardData(data.serie.displayTitle),
                                 onPlayClick = { onEpisodeClick(episode.id) },
                                 showSeriesTitleAsPrimary = false,
-                                useLargeThumbnail = true,
+                                useLargeThumbnail = false,
                                 modifier = Modifier.weight(1f)
                             )
                         }
