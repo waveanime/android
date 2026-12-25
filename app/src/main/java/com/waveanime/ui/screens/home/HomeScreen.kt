@@ -1,17 +1,23 @@
 package com.waveanime.ui.screens.home
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,46 +26,152 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
+import com.waveanime.R
 import com.waveanime.data.model.*
 import com.waveanime.data.util.MediaUrl
+import com.waveanime.ui.components.WaveAsyncImage
+import com.waveanime.ui.theme.WaveBlue
+import com.waveanime.ui.theme.WaveCyan
+import com.waveanime.ui.theme.WaveRatingGold
+import com.waveanime.ui.util.rememberIsTv
+import com.waveanime.ui.util.tvClickable
+import com.waveanime.ui.util.tvFocusOutline
+import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onAnimeClick: (String) -> Unit,
     onEpisodeClick: (String) -> Unit = {},
+    onSearchClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
+    val isRefreshing by viewModel.isRefreshing.collectAsState()
+    val isTv = rememberIsTv()
+    val listState = rememberLazyListState()
+
+    val headerAlpha by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) {
+                0.94f
+            } else {
+                (listState.firstVisibleItemScrollOffset / 320f).coerceIn(0f, 0.94f)
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         when (val uiState = state) {
             is HomeUiState.Loading -> {
-                HomeSkeletonLoading()
+                HomeSkeletonLoading(isTv = isTv)
             }
+
             is HomeUiState.Error -> {
                 Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(text = uiState.message, color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick = { viewModel.fetchHome() }) {
+                    Icon(
+                        imageVector = Icons.Rounded.WifiOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Text(
+                        text = uiState.message,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Button(
+                        onClick = { viewModel.fetchHome() },
+                        modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                    ) {
                         Text("Réessayer")
                     }
                 }
             }
+
             is HomeUiState.Success -> {
-                HomeContent(
-                    data = uiState.data,
-                    onAnimeClick = onAnimeClick,
-                    onEpisodeClick = onEpisodeClick
-                )
+                if (isTv) {
+                    HomeContent(
+                        data = uiState.data,
+                        listState = listState,
+                        onAnimeClick = onAnimeClick,
+                        onEpisodeClick = onEpisodeClick
+                    )
+                } else {
+                    PullToRefreshBox(
+                        isRefreshing = isRefreshing,
+                        onRefresh = { viewModel.refresh() },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        HomeContent(
+                            data = uiState.data,
+                            listState = listState,
+                            onAnimeClick = onAnimeClick,
+                            onEpisodeClick = onEpisodeClick
+                        )
+                    }
+                }
+            }
+        }
+
+        // Mobile header with adaptive dark scrim on scroll (never overlaps text illegibly)
+        if (!isTv) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = headerAlpha))
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(WaveCyan, WaveBlue))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                            contentDescription = "WaveAnime",
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+                    Text(
+                        text = "WaveAnime",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 20.sp,
+                        color = Color.White
+                    )
+                }
+
+                IconButton(
+                    onClick = onSearchClick,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.45f),
+                        contentColor = Color.White
+                    )
+                ) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Rechercher")
+                }
             }
         }
     }
@@ -68,23 +180,26 @@ fun HomeScreen(
 @Composable
 private fun HomeContent(
     data: HomeResponse,
+    listState: LazyListState,
     onAnimeClick: (String) -> Unit,
     onEpisodeClick: (String) -> Unit
 ) {
     val s = data.selections
     val seasonTitle = buildString {
-        append("Aperçu de la saison ")
-        append(MediaUrl.getSeasonName(data.currentReleaseDate?.releaseSeason))
+        append("Saison ")
+        val seasonName = MediaUrl.getSeasonName(data.currentReleaseDate?.releaseSeason)
+        if (seasonName.isNotBlank()) append(seasonName)
         data.currentReleaseDate?.releaseYear?.let { append(" $it") }
-    }.trim()
+    }.trim().ifBlank { "Saison en cours" }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         if (data.heroes.isNotEmpty()) {
-            item {
+            item(key = "hero") {
                 HeroCarousel(
                     heroes = data.heroes,
                     onHeroClick = { onAnimeClick(it.id) }
@@ -93,10 +208,10 @@ private fun HomeContent(
         }
 
         if (s.resumes.isNotEmpty()) {
-            item {
+            item(key = "resumes") {
                 Section(title = "Continuer à regarder") {
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(s.resumes, key = { it.id }) { item ->
@@ -111,10 +226,10 @@ private fun HomeContent(
         }
 
         if (s.releasedEpisodes.isNotEmpty()) {
-            item {
+            item(key = "released_episodes") {
                 Section(title = "Nouveaux épisodes") {
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(s.releasedEpisodes, key = { it.id }) { item ->
@@ -129,7 +244,7 @@ private fun HomeContent(
         }
 
         if (s.currentSeason.isNotEmpty()) {
-            item {
+            item(key = "current_season") {
                 Section(title = seasonTitle) {
                     AnimePosterRow(items = s.currentSeason, onAnimeClick = onAnimeClick)
                 }
@@ -137,7 +252,7 @@ private fun HomeContent(
         }
 
         if (s.news.isNotEmpty()) {
-            item {
+            item(key = "news") {
                 Section(title = "Les nouveautés") {
                     AnimePosterRow(items = s.news, onAnimeClick = onAnimeClick)
                 }
@@ -145,15 +260,15 @@ private fun HomeContent(
         }
 
         if (s.suggested.isNotEmpty()) {
-            item {
-                Section(title = "Vous aimerez peut-être...") {
+            item(key = "suggested") {
+                Section(title = "Vous aimerez peut-être") {
                     AnimePosterRow(items = s.suggested, onAnimeClick = onAnimeClick)
                 }
             }
         }
 
         if (s.populars.isNotEmpty()) {
-            item {
+            item(key = "populars") {
                 Section(title = "Les plus populaires") {
                     AnimePosterRow(items = s.populars, onAnimeClick = onAnimeClick)
                 }
@@ -161,7 +276,7 @@ private fun HomeContent(
         }
 
         if (s.kais.isNotEmpty()) {
-            item {
+            item(key = "kais") {
                 Section(title = "Par des fans pour les fans") {
                     AnimePosterRow(items = s.kais, onAnimeClick = onAnimeClick)
                 }
@@ -169,7 +284,7 @@ private fun HomeContent(
         }
 
         if (s.movies.isNotEmpty()) {
-            item {
+            item(key = "movies") {
                 Section(title = "L'animation sur grand écran") {
                     AnimePosterRow(items = s.movies, onAnimeClick = onAnimeClick)
                 }
@@ -179,11 +294,11 @@ private fun HomeContent(
 }
 
 @Composable
-private fun HomeSkeletonLoading() {
+private fun HomeSkeletonLoading(isTv: Boolean) {
     val transition = rememberInfiniteTransition(label = "Shimmer")
     val translateAnim by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 1000f,
+        targetValue = 1200f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
@@ -193,9 +308,9 @@ private fun HomeSkeletonLoading() {
 
     val shimmerBrush = Brush.linearGradient(
         colors = listOf(
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
-            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
+            MaterialTheme.colorScheme.surfaceContainer,
+            MaterialTheme.colorScheme.surfaceContainerHighest,
+            MaterialTheme.colorScheme.surfaceContainer
         ),
         start = Offset.Zero,
         end = Offset(x = translateAnim, y = translateAnim)
@@ -203,30 +318,32 @@ private fun HomeSkeletonLoading() {
 
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(480.dp)
+                .height(if (isTv) 340.dp else 430.dp)
                 .background(shimmerBrush)
         )
         Box(
             modifier = Modifier
                 .padding(horizontal = 16.dp)
-                .width(160.dp)
+                .width(180.dp)
                 .height(20.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(shimmerBrush)
         )
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            repeat(3) {
+            repeat(if (isTv) 6 else 3) {
                 Box(
                     modifier = Modifier
-                        .width(130.dp)
+                        .width(126.dp)
                         .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(14.dp))
                         .background(shimmerBrush)
@@ -238,7 +355,7 @@ private fun HomeSkeletonLoading() {
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
@@ -251,11 +368,12 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun ResumeCard(item: ResumeItem, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
     Card(
         modifier = Modifier
-            .width(220.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+            .width(228.dp)
+            .tvClickable(shape = shape, onClick = onClick),
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column {
@@ -264,13 +382,47 @@ private fun ResumeCard(item: ResumeItem, onClick: () -> Unit) {
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
             ) {
-                AsyncImage(
-                    model = MediaUrl.thumbnail(item.id, item.serieId, item.hasThumbnail == 1),
+                WaveAsyncImage(
+                    url = MediaUrl.thumbnail(item.id, item.serieId, item.hasThumbnail == 1),
                     contentDescription = item.serieTitle,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
+
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = "Reprendre",
+                        tint = Color.White,
+                        modifier = Modifier.padding(6.dp)
+                    )
+                }
+
                 if (item.duration > 0) {
+                    val remainingMin = ((item.duration - item.progressTime).coerceAtLeast(0.0) / 60.0).toInt()
+                    if (remainingMin > 0) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 6.dp, bottom = 10.dp)
+                        ) {
+                            Text(
+                                text = "${remainingMin}m rest.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
                     val progress = (item.progressTime / item.duration).toFloat().coerceIn(0f, 1f)
                     LinearProgressIndicator(
                         progress = { progress },
@@ -279,7 +431,7 @@ private fun ResumeCard(item: ResumeItem, onClick: () -> Unit) {
                             .height(4.dp)
                             .align(Alignment.BottomCenter),
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.Black.copy(alpha = 0.5f)
+                        trackColor = Color.Black.copy(alpha = 0.55f)
                     )
                 }
             }
@@ -303,11 +455,12 @@ private fun ResumeCard(item: ResumeItem, onClick: () -> Unit) {
 
 @Composable
 private fun ReleasedEpisodeCard(item: ReleasedEpisodeItem, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
     Card(
         modifier = Modifier
-            .width(200.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+            .width(206.dp)
+            .tvClickable(shape = shape, onClick = onClick),
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column {
@@ -316,8 +469,8 @@ private fun ReleasedEpisodeCard(item: ReleasedEpisodeItem, onClick: () -> Unit) 
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
             ) {
-                AsyncImage(
-                    model = MediaUrl.thumbnail(item.id, item.serieId, item.hasThumbnail == 1),
+                WaveAsyncImage(
+                    url = MediaUrl.thumbnail(item.id, item.serieId, item.hasThumbnail == 1),
                     contentDescription = item.serieTitle,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -331,7 +484,7 @@ private fun ReleasedEpisodeCard(item: ReleasedEpisodeItem, onClick: () -> Unit) 
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Play",
+                        contentDescription = "Lire",
                         tint = Color.White,
                         modifier = Modifier.padding(6.dp)
                     )
@@ -361,7 +514,7 @@ private fun AnimePosterRow(
     onAnimeClick: (String) -> Unit
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(items, key = { it.id }) { item ->
@@ -372,31 +525,66 @@ private fun AnimePosterRow(
 
 @Composable
 private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    val parsedScore = item.score?.toDoubleOrNull()?.takeIf { it > 0.0 }
+
     Column(
         modifier = Modifier
-            .width(125.dp)
-            .clickable(onClick = onClick),
+            .width(126.dp)
+            .tvClickable(shape = shape, onClick = onClick)
+            .padding(bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Card(
-            shape = RoundedCornerShape(14.dp),
+            shape = shape,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
         ) {
-            AsyncImage(
-                model = MediaUrl.poster(item.id),
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            Box(modifier = Modifier.fillMaxSize()) {
+                WaveAsyncImage(
+                    url = MediaUrl.poster(item.id),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                if (parsedScore != null) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = null,
+                                tint = WaveRatingGold,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = String.format(Locale.US, "%.1f", parsedScore),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
         }
         Text(
             text = item.title,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp)
         )
     }
 }

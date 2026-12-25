@@ -1,73 +1,125 @@
 package com.waveanime.ui.screens.home
 
+import android.view.KeyEvent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.waveanime.data.model.HeroItem
 import com.waveanime.data.util.MediaUrl
-import kotlinx.coroutines.delay
+import com.waveanime.ui.components.WaveAsyncImage
+import com.waveanime.ui.theme.WaveRatingGold
+import com.waveanime.ui.util.rememberIsTv
+import com.waveanime.ui.util.tvClickable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.Locale
 
-private const val SLIDE_DURATION_MS = 5000
+private const val AUTO_SCROLL_DURATION_MS = 10_000L
 
 @Composable
 fun HeroCarousel(
     heroes: List<HeroItem>,
-    onHeroClick: (HeroItem) -> Unit
+    onHeroClick: (HeroItem) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     if (heroes.isEmpty()) return
+
+    val isTv = rememberIsTv()
+    val config = LocalConfiguration.current
+    val useLandscapeArtwork = isTv || config.screenWidthDp >= 600
+    val heroHeight = if (isTv) 340.dp else if (useLandscapeArtwork) 380.dp else 430.dp
 
     val pagerState = rememberPagerState(
         initialPage = 0,
         pageCount = { heroes.size }
     )
+    val coroutineScope = rememberCoroutineScope()
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
+    val isScrollInProgress = pagerState.isScrollInProgress
+    var isHeroFocused by remember { mutableStateOf(false) }
+
     val progress = remember { Animatable(0f) }
 
-    // Gestion du timer automatique propre : se met en pause si l'utilisateur glisse le doigt
-    LaunchedEffect(pagerState.currentPage, isDragged) {
-        if (!isDragged) {
-            progress.snapTo(0f)
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = SLIDE_DURATION_MS, easing = LinearEasing)
-            )
-            // Passe à la page suivante avec un snap précis à 100%
-            val nextPage = (pagerState.currentPage + 1) % heroes.size
-            pagerState.animateScrollToPage(
-                page = nextPage,
-                animationSpec = tween(durationMillis = 500)
-            )
+    LaunchedEffect(pagerState.currentPage, isScrollInProgress, isDragged, isHeroFocused) {
+        if (!isScrollInProgress && !isDragged && !isHeroFocused && heroes.size > 1) {
+            try {
+                progress.snapTo(0f)
+                progress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = AUTO_SCROLL_DURATION_MS.toInt(),
+                        easing = LinearEasing
+                    )
+                )
+                val nextPage = (pagerState.currentPage + 1) % heroes.size
+                pagerState.animateScrollToPage(
+                    page = nextPage,
+                    animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing)
+                )
+            } catch (_: CancellationException) {
+                // Cancelled on user interaction
+            }
         } else {
             progress.snapTo(0f)
         }
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(460.dp)
+            .height(heroHeight)
+            .onFocusChanged { isHeroFocused = it.hasFocus }
+            .onPreviewKeyEvent { keyEvent ->
+                if (isTv && heroes.size > 1 && keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                    when (keyEvent.nativeKeyEvent.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            val next = (pagerState.currentPage + 1) % heroes.size
+                            coroutineScope.launch { pagerState.animateScrollToPage(next) }
+                            true
+                        }
+
+                        KeyEvent.KEYCODE_DPAD_LEFT -> {
+                            if (pagerState.currentPage > 0) {
+                                val prev = pagerState.currentPage - 1
+                                coroutineScope.launch { pagerState.animateScrollToPage(prev) }
+                                true
+                            } else {
+                                // Let focus move left into the NavigationRail on page 0
+                                false
+                            }
+                        }
+
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+            }
     ) {
         HorizontalPager(
             state = pagerState,
@@ -76,135 +128,203 @@ fun HeroCarousel(
             modifier = Modifier.fillMaxSize()
         ) { page ->
             val hero = heroes[page]
+            val imageUrl = if (useLandscapeArtwork) {
+                MediaUrl.cover(hero.id, isLarge = true)
+            } else {
+                MediaUrl.poster(hero.id, isLarge = true)
+            }
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable { onHeroClick(hero) }
+                    .tvClickable(
+                        shape = RoundedCornerShape(if (isTv) 16.dp else 0.dp),
+                        focusedScale = 1.01f,
+                        onClick = { onHeroClick(hero) }
+                    )
             ) {
-                // Affiche pleine largeur / hauteur
-                AsyncImage(
-                    model = MediaUrl.poster(hero.id),
+                WaveAsyncImage(
+                    url = imageUrl,
                     contentDescription = hero.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Dégradé supérieur (lisibilité TopBar)
+                // Top scrim for status bar & floating header readability
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(130.dp)
+                        .height(120.dp)
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)
+                                colors = listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
                             )
                         )
                 )
 
-                // Dégradé inférieur (fondu vers la couleur de surface)
+                // Bottom scrim melting cleanly into the dark background
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(280.dp)
+                        .height(heroHeight * 0.72f)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
                                     MaterialTheme.colorScheme.surface
                                 )
                             )
                         )
                 )
 
-                // Contenu aligné en bas
+                // Hero metadata & CTA
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxWidth(if (isTv) 0.65f else 1f)
                         .align(Alignment.BottomStart)
-                        .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(start = 20.dp, end = 20.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = hero.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    if (hero.genres.isNotEmpty()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
+                    // Format + Score row
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(6.dp)
                         ) {
-                            hero.genres.take(3).forEach { genre ->
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = genre.name,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
+                            Text(
+                                text = if (hero.format.equals("movie", ignoreCase = true)) "FILM" else "SÉRIE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+
+                        hero.score?.takeIf { it > 0.0 }?.let { score ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = "Note",
+                                    tint = WaveRatingGold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "%.1f", score),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+
+                        hero.genres.take(3).forEach { genre ->
+                            Surface(
+                                color = Color.White.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = genre.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
                             }
                         }
                     }
 
-                    hero.synopsis?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = hero.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    hero.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
                         Text(
-                            text = it,
+                            text = synopsis,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    // Visual CTA pill (the whole hero card handles clicks to keep TV D-Pad single-stop)
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Voir l'anime",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // Pills en bas au centre
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            repeat(heroes.size) { index ->
-                val isSelected = pagerState.currentPage == index
-
-                if (isSelected) {
-                    // Pill active qui se remplit
-                    Box(
-                        modifier = Modifier
-                            .height(5.dp)
-                            .width(28.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    ) {
+        // Progress pills
+        if (heroes.size > 1) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(heroes.size) { index ->
+                    val isSelected = pagerState.currentPage == index
+                    if (isSelected) {
                         Box(
                             modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(if (isDragged) 1f else progress.value)
-                                .background(MaterialTheme.colorScheme.primary)
+                                .height(5.dp)
+                                .width(32.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.25f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(if (isDragged || isHeroFocused) 1f else progress.value)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .height(5.dp)
+                                .width(8.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.25f))
                         )
                     }
-                } else {
-                    // Pill inactive
-                    Box(
-                        modifier = Modifier
-                            .height(5.dp)
-                            .width(6.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    )
                 }
             }
         }

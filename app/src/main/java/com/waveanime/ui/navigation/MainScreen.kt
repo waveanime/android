@@ -1,21 +1,21 @@
 package com.waveanime.ui.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Water
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,8 +25,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -34,206 +36,232 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
+import com.waveanime.data.model.GenreItem
 import com.waveanime.data.model.SearchAnimeItem
 import com.waveanime.data.util.MediaUrl
+import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.screens.catalog.CatalogScreen
+import com.waveanime.ui.screens.catalog.CatalogViewModel
 import com.waveanime.ui.screens.detail.SeriesDetailScreen
 import com.waveanime.ui.screens.home.HomeScreen
 import com.waveanime.ui.screens.watch.WatchScreen
+import com.waveanime.ui.theme.WaveRatingGold
+import com.waveanime.ui.util.rememberIsTv
+import com.waveanime.ui.util.tvClickable
+import com.waveanime.ui.util.tvFocusOutline
+import java.util.Locale
+
+private sealed interface AppOverlay {
+    data object Search : AppOverlay
+    data class SeriesDetail(val serieId: String) : AppOverlay
+    data class Watch(val episodeId: String) : AppOverlay
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(searchViewModel: SearchViewModel = viewModel()) {
-    var selectedItem by remember { mutableStateOf(NavItem.HOME) }
-    var isSearchActive by remember { mutableStateOf(false) }
+fun MainScreen(
+    searchViewModel: SearchViewModel = viewModel(),
+    catalogViewModel: CatalogViewModel = viewModel()
+) {
+    val isTv = rememberIsTv()
 
-    // États de navigation vers les pages spécifiques
-    var selectedSerieId by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedEpisodeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedTab by rememberSaveable { mutableStateOf(NavItem.HOME) }
+    val overlayStack = remember { mutableStateListOf<AppOverlay>() }
 
     val searchQuery by searchViewModel.query.collectAsState()
-    val searchResults by searchViewModel.results.collectAsState()
-    val isSearching by searchViewModel.isLoading.collectAsState()
-
-    val focusRequester = remember { FocusRequester() }
+    val searchState by searchViewModel.uiState.collectAsState()
+    val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    // -------------------------------------------------------------
-    // 1. Lecteur Vidéo (Priorité 1 : au-dessus de tout le reste)
-    // -------------------------------------------------------------
-    if (selectedEpisodeId != null) {
-        WatchScreen(
-            episodeId = selectedEpisodeId!!,
-            onBackClick = { selectedEpisodeId = null },
-            onNextEpisodeClick = { nextId -> selectedEpisodeId = nextId }
-        )
-        return
+    fun pushOverlay(overlay: AppOverlay) {
+        if (overlayStack.lastOrNull() != overlay) {
+            overlayStack.add(overlay)
+        }
     }
 
-    // -------------------------------------------------------------
-    // 2. Fiche Série (Priorité 2 : par-dessus la bottom bar)
-    // -------------------------------------------------------------
-    if (selectedSerieId != null) {
-        BackHandler { selectedSerieId = null }
-        SeriesDetailScreen(
-            serieId = selectedSerieId!!,
-            onBackClick = { selectedSerieId = null },
-            onEpisodeClick = { epId -> selectedEpisodeId = epId }
-        )
-        return
-    }
-
-    // -------------------------------------------------------------
-    // 3. Barre de recherche plein écran
-    // -------------------------------------------------------------
-    BackHandler(enabled = isSearchActive) {
-        isSearchActive = false
-        searchViewModel.onQueryChange("")
-    }
-
-    if (isSearchActive) {
-        SearchScaffold(
-            searchQuery = searchQuery,
-            searchResults = searchResults,
-            isSearching = isSearching,
-            focusRequester = focusRequester,
-            keyboardController = keyboardController,
-            onQueryChange = { searchViewModel.onQueryChange(it) },
-            onClose = {
-                isSearchActive = false
+    fun popOverlay() {
+        if (overlayStack.isNotEmpty()) {
+            val popped = overlayStack.removeAt(overlayStack.lastIndex)
+            if (popped is AppOverlay.Search) {
                 searchViewModel.onQueryChange("")
-            },
-            onAnimeSelect = { id ->
-                isSearchActive = false
-                selectedSerieId = id
-            }
-        )
-        return
-    }
-
-    // -------------------------------------------------------------
-    // 4. Écran standard avec Bottom Navigation & TopBar adaptative
-    // -------------------------------------------------------------
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        topBar = {
-            // Sur la page d'accueil, le Hero monte jusqu'en haut, donc on n'affiche la TopBar que sur les autres onglets
-            if (selectedItem != NavItem.HOME) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = selectedItem.title,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
-                        )
-                    },
-                    actions = {
-                        IconButton(onClick = { isSearchActive = true }) {
-                            Icon(Icons.Rounded.Search, contentDescription = "Recherche")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    )
-                )
-            }
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 3.dp
-            ) {
-                NavItem.entries.forEach { item ->
-                    val isSelected = selectedItem == item
-                    NavigationBarItem(
-                        selected = isSelected,
-                        onClick = { selectedItem = item },
-                        icon = {
-                            Icon(
-                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = item.title
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = item.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontSize = 11.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    )
-                }
             }
         }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(
-                    // Pour la Home on laisse le hero monter en haut (0.dp de padding top), mais on applique le padding top aux autres écrans (Catalogue, etc.) pour ne pas masquer le contenu
-                    top = if (selectedItem == NavItem.HOME) 0.dp else innerPadding.calculateTopPadding(),
-                    bottom = innerPadding.calculateBottomPadding()
+    }
+
+    fun openGenreInCatalog(genre: GenreItem) {
+        overlayStack.clear()
+        searchViewModel.onQueryChange("")
+        selectedTab = NavItem.CATALOG
+        catalogViewModel.selectGenreFromDetail(genre)
+    }
+
+    val topOverlay = overlayStack.lastOrNull()
+
+    // Handle Android Back when on a non-Home root tab
+    BackHandler(enabled = topOverlay == null && selectedTab != NavItem.HOME) {
+        selectedTab = NavItem.HOME
+    }
+
+    AnimatedContent(
+        targetState = topOverlay,
+        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+        label = "OverlayTransition"
+    ) { overlay ->
+        when (overlay) {
+            is AppOverlay.Watch -> {
+                WatchScreen(
+                    episodeId = overlay.episodeId,
+                    onBackClick = { popOverlay() },
+                    onNextEpisodeClick = { nextId ->
+                        if (overlayStack.isNotEmpty()) {
+                            overlayStack[overlayStack.lastIndex] = AppOverlay.Watch(nextId)
+                        }
+                    }
                 )
-        ) {
-            AnimatedContent(
-                targetState = selectedItem,
-                transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(200)) },
-                modifier = Modifier.fillMaxSize(),
-                label = "TabSwitch"
-            ) { destination ->
-                when (destination) {
-                    NavItem.HOME -> HomeScreen(
-                        onAnimeClick = { selectedSerieId = it },
-                        onEpisodeClick = { selectedEpisodeId = it }
-                    )
-                    NavItem.CATALOG -> CatalogScreen(
-                        onAnimeClick = { selectedSerieId = it }
-                    )
-                    NavItem.WAVELISTS -> PlaceholderScreen("Mes Wavelists")
-                    NavItem.PLANNING -> PlaceholderScreen("Planning")
-                    NavItem.PROFILE -> PlaceholderScreen("Profil")
-                }
             }
 
-            // TopBar flottante transparente exclusive à la Home
-            if (selectedItem == NavItem.HOME) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Water,
-                            contentDescription = "WaveAnime",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Text(
-                            text = "WaveAnime",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            color = Color.White
-                        )
-                    }
+            is AppOverlay.SeriesDetail -> {
+                BackHandler { popOverlay() }
+                SeriesDetailScreen(
+                    serieId = overlay.serieId,
+                    onBackClick = { popOverlay() },
+                    onEpisodeClick = { epId -> pushOverlay(AppOverlay.Watch(epId)) },
+                    onGenreClick = { genre -> openGenreInCatalog(genre) }
+                )
+            }
 
-                    IconButton(
-                        onClick = { isSearchActive = true },
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = Color.Black.copy(alpha = 0.4f),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Rechercher")
+            is AppOverlay.Search -> {
+                BackHandler { popOverlay() }
+                SearchScaffold(
+                    searchQuery = searchQuery,
+                    searchState = searchState,
+                    isTv = isTv,
+                    focusRequester = searchFocusRequester,
+                    keyboardController = keyboardController,
+                    onQueryChange = { searchViewModel.onQueryChange(it) },
+                    onRetry = { searchViewModel.retry() },
+                    onClose = { popOverlay() },
+                    onAnimeSelect = { id -> pushOverlay(AppOverlay.SeriesDetail(id)) }
+                )
+            }
+
+            null -> {
+                if (isTv) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            header = {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                IconButton(
+                                    onClick = { pushOverlay(AppOverlay.Search) },
+                                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                ) {
+                                    Icon(Icons.Rounded.Search, contentDescription = "Recherche")
+                                }
+                            }
+                        ) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            NavItem.entries.forEach { item ->
+                                val isSelected = selectedTab == item
+                                NavigationRailItem(
+                                    selected = isSelected,
+                                    onClick = { selectedTab = item },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                            contentDescription = item.title
+                                        )
+                                    },
+                                    label = { Text(item.title) },
+                                    modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(16.dp))
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
+                            ScreenContent(
+                                selectedItem = selectedTab,
+                                catalogViewModel = catalogViewModel,
+                                onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
+                                onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
+                                onSearchClick = { pushOverlay(AppOverlay.Search) }
+                            )
+                        }
+                    }
+                } else {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        topBar = {
+                            if (selectedTab != NavItem.HOME) {
+                                TopAppBar(
+                                    title = {
+                                        Text(
+                                            text = selectedTab.title,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 20.sp
+                                        )
+                                    },
+                                    actions = {
+                                        IconButton(onClick = { pushOverlay(AppOverlay.Search) }) {
+                                            Icon(Icons.Rounded.Search, contentDescription = "Recherche")
+                                        }
+                                    },
+                                    colors = TopAppBarDefaults.topAppBarColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                    )
+                                )
+                            }
+                        },
+                        bottomBar = {
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                tonalElevation = 0.dp
+                            ) {
+                                NavItem.entries.forEach { item ->
+                                    val isSelected = selectedTab == item
+                                    NavigationBarItem(
+                                        selected = isSelected,
+                                        onClick = { selectedTab = item },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = item.title
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = item.title,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontSize = 11.sp,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    top = if (selectedTab == NavItem.HOME) 0.dp else innerPadding.calculateTopPadding(),
+                                    bottom = innerPadding.calculateBottomPadding()
+                                )
+                        ) {
+                            ScreenContent(
+                                selectedItem = selectedTab,
+                                catalogViewModel = catalogViewModel,
+                                onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
+                                onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
+                                onSearchClick = { pushOverlay(AppOverlay.Search) }
+                            )
+                        }
                     }
                 }
             }
@@ -242,20 +270,68 @@ fun MainScreen(searchViewModel: SearchViewModel = viewModel()) {
 }
 
 @Composable
+private fun ScreenContent(
+    selectedItem: NavItem,
+    catalogViewModel: CatalogViewModel,
+    onAnimeClick: (String) -> Unit,
+    onEpisodeClick: (String) -> Unit,
+    onSearchClick: () -> Unit
+) {
+    AnimatedContent(
+        targetState = selectedItem,
+        transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+        modifier = Modifier.fillMaxSize(),
+        label = "TabSwitch"
+    ) { destination ->
+        when (destination) {
+            NavItem.HOME -> HomeScreen(
+                onAnimeClick = onAnimeClick,
+                onEpisodeClick = onEpisodeClick,
+                onSearchClick = onSearchClick
+            )
+
+            NavItem.CATALOG -> CatalogScreen(
+                onAnimeClick = onAnimeClick,
+                viewModel = catalogViewModel
+            )
+
+            NavItem.WAVELISTS -> ComingSoonScreen(
+                icon = Icons.Rounded.Bookmarks,
+                title = "Mes Wavelists",
+                description = "Crée et organise tes listes d'animes à regarder, en cours et terminés."
+            )
+
+            NavItem.PLANNING -> ComingSoonScreen(
+                icon = Icons.Rounded.Event,
+                title = "Planning des sorties",
+                description = "Retrouve bientôt le calendrier hebdomadaire des prochains épisodes."
+            )
+
+            NavItem.PROFILE -> ComingSoonScreen(
+                icon = Icons.Rounded.AccountCircle,
+                title = "Espace Compte",
+                description = "La connexion WaveAnime et la synchronisation de ta progression arrivent bientôt."
+            )
+        }
+    }
+}
+
+@Composable
 private fun SearchScaffold(
     searchQuery: String,
-    searchResults: List<SearchAnimeItem>,
-    isSearching: Boolean,
+    searchState: SearchUiState,
+    isTv: Boolean,
     focusRequester: FocusRequester,
-    keyboardController: androidx.compose.ui.platform.SoftwareKeyboardController?,
+    keyboardController: SoftwareKeyboardController?,
     onQueryChange: (String) -> Unit,
+    onRetry: () -> Unit,
     onClose: () -> Unit,
     onAnimeSelect: (String) -> Unit
 ) {
     Scaffold(
         topBar = {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
@@ -267,7 +343,10 @@ private fun SearchScaffold(
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onClose) {
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                    ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour")
                     }
 
@@ -291,7 +370,10 @@ private fun SearchScaffold(
                     )
 
                     if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
+                        IconButton(
+                            onClick = { onQueryChange("") },
+                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                        ) {
                             Icon(Icons.Rounded.Close, contentDescription = "Effacer")
                         }
                     }
@@ -300,7 +382,12 @@ private fun SearchScaffold(
         }
     ) { padding ->
         LaunchedEffect(Unit) {
-            focusRequester.requestFocus()
+            if (!isTv || searchQuery.isEmpty()) {
+                try {
+                    focusRequester.requestFocus()
+                } catch (_: Exception) {
+                }
+            }
         }
 
         Box(
@@ -308,22 +395,88 @@ private fun SearchScaffold(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (isSearching) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-            } else if (searchQuery.isNotBlank() && searchResults.isEmpty()) {
-                Text(
-                    text = "Aucun anime trouvé",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(searchResults, key = { it.id }) { anime ->
-                        SearchResultRow(anime = anime, onClick = { onAnimeSelect(anime.id) })
+            when (searchState) {
+                is SearchUiState.Idle -> {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Text(
+                            text = "Recherche un anime par son titre",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                is SearchUiState.Loading -> {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                }
+
+                is SearchUiState.Error -> {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WifiOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Text(
+                            text = searchState.message,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        Button(
+                            onClick = onRetry,
+                            modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                        ) {
+                            Text("Réessayer")
+                        }
+                    }
+                }
+
+                is SearchUiState.Success -> {
+                    if (searchState.items.isEmpty()) {
+                        Text(
+                            text = "Aucun anime trouvé pour « $searchQuery »",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(24.dp)
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(searchState.items, key = { it.id }) { anime ->
+                                SearchResultRow(
+                                    anime = anime,
+                                    onClick = {
+                                        keyboardController?.hide()
+                                        onAnimeSelect(anime.id)
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -333,53 +486,129 @@ private fun SearchScaffold(
 
 @Composable
 private fun SearchResultRow(anime: SearchAnimeItem, onClick: () -> Unit) {
-    Row(
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = shape,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .tvClickable(shape = shape, focusedScale = 1.02f, onClick = onClick)
     ) {
-        AsyncImage(
-            model = MediaUrl.poster(anime.id),
-            contentDescription = anime.title,
-            contentScale = ContentScale.Crop,
+        Row(
             modifier = Modifier
-                .width(60.dp)
-                .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(8.dp))
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .fillMaxWidth()
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = anime.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            WaveAsyncImage(
+                url = MediaUrl.poster(anime.id),
+                contentDescription = anime.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(56.dp)
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(8.dp))
             )
-            Text(
-                text = buildString {
-                    append(anime.format.uppercase())
-                    anime.releaseYear?.let { append(" • $it") }
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = anime.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = buildString {
+                            append(if (anime.format.equals("movie", ignoreCase = true)) "Film" else "Série")
+                            anime.releaseYear?.let { append(" • $it") }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    anime.score?.takeIf { it > 0.0 }?.let { score ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = null,
+                                tint = WaveRatingGold,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = String.format(Locale.US, "%.1f", score),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PlaceholderScreen(name: String) {
+private fun ComingSoonScreen(
+    icon: ImageVector,
+    title: String,
+    description: String
+) {
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = name, style = MaterialTheme.typography.titleMedium)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.widthIn(max = 360.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                modifier = Modifier.size(72.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(18.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Text(
+                    text = "Bientôt disponible",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+        }
     }
 }
