@@ -3,6 +3,7 @@ package com.waveanime.data.api
 import com.waveanime.BuildConfig
 import com.waveanime.data.auth.SessionStore
 import com.waveanime.data.model.EpisodeDetailResponse
+import com.waveanime.data.model.EpisodeProgression
 import com.waveanime.data.model.GenreItem
 import com.waveanime.data.model.HomeResponse
 import com.waveanime.data.model.RemoteClaimResponse
@@ -30,6 +31,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -157,6 +159,42 @@ object ApiClient {
                 appendPathSegments("episodes", episodeId)
             }
         }.body()
+    }
+
+    suspend fun getEpisodeProgression(episodeId: String): EpisodeProgression? {
+        return try {
+            client.get(BASE_URL) {
+                url {
+                    appendPathSegments("me", "progressions", episodeId)
+                }
+            }.body()
+        } catch (e: ClientRequestException) {
+            if (e.response.status.value == 404 || e.response.status.value == 401) null else throw e
+        }
+    }
+
+    suspend fun saveEpisodeProgression(
+        episodeId: String,
+        audio: String,
+        subtitle: String?,
+        timeSeconds: Int
+    ) {
+        val payload = buildJsonObject {
+            put("audio", audio)
+            if (subtitle == null) {
+                put("subtitle", JsonNull)
+            } else {
+                put("subtitle", subtitle)
+            }
+            put("time", timeSeconds.coerceAtLeast(0))
+        }
+        client.put(BASE_URL) {
+            url {
+                appendPathSegments("me", "progressions", episodeId)
+            }
+            contentType(ContentType.Application.Json)
+            setBody(payload)
+        }
     }
 
     // --- Auth & Account ---

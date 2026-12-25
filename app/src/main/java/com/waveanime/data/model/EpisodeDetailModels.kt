@@ -62,3 +62,10 @@ data class NextEpisodeInfo(
 ) {
     val formattedNumber: String get() = formatEpisodeNumber(number)
 }
+
+@Serializable
+data class EpisodeProgression(
+    val audio: String? = null,
+    val subtitle: String? = null,
+    val time: Double? = null
+)
