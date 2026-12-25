@@ -2,25 +2,31 @@ package com.waveanime.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// WaveAnime brand gradient & accents
+// WaveAnime Material 3 fallback palette (used on Android < 12 when Dynamic Color is unavailable)
 val WaveCyan = Color(0xFF22D3EE)
 val WaveBlue = Color(0xFF3B82F6)
-val WaveCyanDark = Color(0xFF0891B2)
-val WaveRatingGold = Color(0xFFFBBF24)
+val WaveRatingGold = Color(0xFFF59E0B)
 
-// Dark midnight surfaces (streaming-first)
-val WaveDarkBackground = Color(0xFF0B1120)
-val WaveDarkSurface = Color(0xFF0B1120)
-val WaveDarkSurfaceContainerLowest = Color(0xFF070B14)
-val WaveDarkSurfaceContainerLow = Color(0xFF101828)
-val WaveDarkSurfaceContainer = Color(0xFF151F32)
-val WaveDarkSurfaceContainerHigh = Color(0xFF1D293F)
-val WaveDarkSurfaceContainerHighest = Color(0xFF27354F)
+// Light fallback tokens
+val LightPrimary = Color(0xFF006874)
+val LightOnPrimary = Color(0xFFFFFFFF)
+val LightPrimaryContainer = Color(0xFF97F0FF)
+val LightOnPrimaryContainer = Color(0xFF001F24)
+val LightSecondary = Color(0xFF2563EB)
+val LightOnSecondary = Color(0xFFFFFFFF)
+val LightSecondaryContainer = Color(0xFFDBEAFE)
+val LightOnSecondaryContainer = Color(0xFF0F295C)
+val LightTertiary = Color(0xFF4A6267)
+val LightOnTertiary = Color(0xFFFFFFFF)
 
-val WaveDarkOnSurface = Color(0xFFF8FAFC)
-val WaveDarkOnSurfaceVariant = Color(0xFF94A3B8)
-val WaveDarkOutline = Color(0xFF334155)
-val WaveDarkOutlineVariant = Color(0xFF1E293B)
-
-val WaveError = Color(0xFFF87171)
-val WaveOnError = Color(0xFF450A0A)
+// Dark fallback tokens
+val DarkPrimary = Color(0xFF4FD8EB)
+val DarkOnPrimary = Color(0xFF00363D)
+val DarkPrimaryContainer = Color(0xFF004F58)
+val DarkOnPrimaryContainer = Color(0xFF97F0FF)
+val DarkSecondary = Color(0xFF93C5FD)
+val DarkOnSecondary = Color(0xFF0F295C)
+val DarkSecondaryContainer = Color(0xFF1E3A8A)
+val DarkOnSecondaryContainer = Color(0xFFDBEAFE)
+val DarkTertiary = Color(0xFFB1CBD0)
+val DarkOnTertiary = Color(0xFF1C3438)
