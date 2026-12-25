@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -14,10 +15,11 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,13 +28,17 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.waveanime.data.model.SearchAnimeItem
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.WaveAsyncImage
-import com.waveanime.ui.theme.WaveRatingGold
+import com.waveanime.ui.theme.RatingStarColor
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalLayoutApi::class
+)
 @Composable
 fun CatalogScreen(
     onAnimeClick: (String) -> Unit,
@@ -47,13 +53,14 @@ fun CatalogScreen(
     val selectedFormat by viewModel.selectedFormat.collectAsState()
 
     val isTv = rememberIsTv()
+    val refreshState = rememberPullToRefreshState()
     var showFilterModal by remember { mutableStateOf(false) }
 
     val activeExtraFiltersCount = (if (selectedOrder != SortOrder.AZ) 1 else 0) +
         (if (selectedFormat != null) 1 else 0)
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Horizontal filter bar
+        // Expressive horizontal filter bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -75,7 +82,7 @@ fun CatalogScreen(
             ) {
                 FilledTonalIconButton(
                     onClick = { showFilterModal = true },
-                    modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
                 ) {
                     Icon(Icons.Rounded.FilterList, contentDescription = "Trier et filtrer")
                 }
@@ -99,7 +106,8 @@ fun CatalogScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
-                            modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(8.dp))
+                            shape = CircleShape,
+                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
                         )
                     }
                 }
@@ -109,7 +117,8 @@ fun CatalogScreen(
                         selected = selectedGenre == null,
                         onClick = { viewModel.onGenreSelected(null) },
                         label = { Text("Tous") },
-                        modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(8.dp))
+                        shape = CircleShape,
+                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
                     )
                 }
                 items(genres, key = { it.id }) { genre ->
@@ -117,7 +126,8 @@ fun CatalogScreen(
                         selected = selectedGenre?.id == genre.id,
                         onClick = { viewModel.onGenreSelected(genre) },
                         label = { Text(genre.name) },
-                        modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(8.dp))
+                        shape = CircleShape,
+                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
                     )
                 }
             }
@@ -127,7 +137,7 @@ fun CatalogScreen(
         Box(modifier = Modifier.weight(1f)) {
             when (val state = uiState) {
                 is CatalogUiState.Loading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    ContainedLoadingIndicator(modifier = Modifier.align(Alignment.Center))
                 }
 
                 is CatalogUiState.Error -> {
@@ -138,16 +148,22 @@ fun CatalogScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.WifiOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(44.dp)
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.size(60.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WifiOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
                         Text(text = state.message, color = MaterialTheme.colorScheme.onSurface)
                         Button(
                             onClick = { viewModel.loadSeries() },
-                            modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
                         ) {
                             Text("Réessayer")
                         }
@@ -171,7 +187,7 @@ fun CatalogScreen(
                             if (selectedGenre != null || activeExtraFiltersCount > 0) {
                                 FilledTonalButton(
                                     onClick = { viewModel.resetFilters() },
-                                    modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
                                 ) {
                                     Text("Effacer les filtres")
                                 }
@@ -180,7 +196,7 @@ fun CatalogScreen(
                     } else {
                         val grid: @Composable () -> Unit = {
                             LazyVerticalGrid(
-                                columns = GridCells.Adaptive(if (isTv) 140.dp else 112.dp),
+                                columns = GridCells.Adaptive(if (isTv) 144.dp else 112.dp),
                                 contentPadding = PaddingValues(16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -199,8 +215,16 @@ fun CatalogScreen(
                             grid()
                         } else {
                             PullToRefreshBox(
+                                state = refreshState,
                                 isRefreshing = isRefreshing,
                                 onRefresh = { viewModel.refresh() },
+                                indicator = {
+                                    PullToRefreshDefaults.LoadingIndicator(
+                                        state = refreshState,
+                                        isRefreshing = isRefreshing,
+                                        modifier = Modifier.align(Alignment.TopCenter)
+                                    )
+                                },
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 grid()
@@ -212,7 +236,7 @@ fun CatalogScreen(
         }
     }
 
-    // Filter controls: TV-friendly AlertDialog on TV, ModalBottomSheet on Mobile
+    // Filter controls with MD3E connected ToggleButton groups
     if (showFilterModal) {
         if (isTv) {
             AlertDialog(
@@ -225,7 +249,7 @@ fun CatalogScreen(
                     )
                 },
                 text = {
-                    FilterOptionsContent(
+                    ExpressiveFilterOptionsContent(
                         selectedOrder = selectedOrder,
                         selectedFormat = selectedFormat,
                         onOrderSelected = { viewModel.onOrderSelected(it) },
@@ -235,26 +259,29 @@ fun CatalogScreen(
                 confirmButton = {
                     TextButton(
                         onClick = { showFilterModal = false },
-                        modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
                     ) {
                         Text("Fermer")
                     }
                 }
             )
         } else {
-            ModalBottomSheet(onDismissRequest = { showFilterModal = false }) {
+            ModalBottomSheet(
+                onDismissRequest = { showFilterModal = false },
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     Text(
                         text = "Trier & Filtrer",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
-                    FilterOptionsContent(
+                    ExpressiveFilterOptionsContent(
                         selectedOrder = selectedOrder,
                         selectedFormat = selectedFormat,
                         onOrderSelected = { viewModel.onOrderSelected(it) },
@@ -267,55 +294,92 @@ fun CatalogScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FilterOptionsContent(
+private fun ExpressiveFilterOptionsContent(
     selectedOrder: SortOrder,
     selectedFormat: String?,
     onOrderSelected: (SortOrder) -> Unit,
     onFormatSelected: (String?) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(
-            text = "Ordre",
-            style = MaterialTheme.typography.titleMedium
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            SortOrder.entries.forEach { order ->
-                FilterChip(
-                    selected = selectedOrder == order,
-                    onClick = { onOrderSelected(order) },
-                    label = { Text(order.label) },
-                    modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(8.dp))
-                )
+    val orders = SortOrder.entries
+    val formats = listOf(
+        null to "Tous",
+        "serie" to "Séries",
+        "movie" to "Films",
+        "kai" to "Kai"
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Ordre",
+                style = MaterialTheme.typography.titleMedium
+            )
+            // MD3E Connected Button Group
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+            ) {
+                orders.forEachIndexed { index, order ->
+                    val shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        orders.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    FilledTonalToggleButton(
+                        checked = selectedOrder == order,
+                        onCheckedChange = { if (it) onOrderSelected(order) },
+                        shapes = shapes,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
+                    ) {
+                        Text(
+                            text = order.label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
             }
         }
 
-        Text(
-            text = "Format",
-            style = MaterialTheme.typography.titleMedium
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(
-                null to "Tous",
-                "serie" to "Séries",
-                "movie" to "Films",
-                "kai" to "Kai"
-            ).forEach { (format, label) ->
-                FilterChip(
-                    selected = selectedFormat == format,
-                    onClick = { onFormatSelected(format) },
-                    label = { Text(label) },
-                    modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(8.dp))
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Format",
+                style = MaterialTheme.typography.titleMedium
+            )
+            // MD3E Connected Button Group
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+            ) {
+                formats.forEachIndexed { index, (format, label) ->
+                    val shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        formats.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    }
+                    FilledTonalToggleButton(
+                        checked = selectedFormat == format,
+                        onCheckedChange = { if (it) onFormatSelected(format) },
+                        shapes = shapes,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
+                    ) {
+                        Text(
+                            text = label,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
             }
         }
     }
@@ -323,7 +387,7 @@ private fun FilterOptionsContent(
 
 @Composable
 private fun CatalogItemCard(anime: SearchAnimeItem, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -347,27 +411,27 @@ private fun CatalogItemCard(anime: SearchAnimeItem, onClick: () -> Unit) {
 
                 anime.score?.takeIf { it > 0.0 }?.let { score ->
                     Surface(
-                        color = Color.Black.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
+                        shape = CircleShape,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(6.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Star,
                                 contentDescription = null,
-                                tint = WaveRatingGold,
+                                tint = RatingStarColor,
                                 modifier = Modifier.size(11.dp)
                             )
                             Text(
                                 text = String.format(Locale.US, "%.1f", score),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                     }

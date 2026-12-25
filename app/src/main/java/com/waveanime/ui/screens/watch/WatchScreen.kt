@@ -13,7 +13,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -28,7 +27,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -77,6 +75,7 @@ private data class TrackOption(
 )
 
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WatchScreen(
     episodeId: String,
@@ -133,10 +132,7 @@ fun WatchScreen(
         when {
             isLoadingData -> {
                 BackHandler(onBack = onBackClick)
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center),
-                    color = MaterialTheme.colorScheme.primary
-                )
+                ContainedLoadingIndicator(modifier = Modifier.align(Alignment.Center))
             }
 
             errorMessage != null -> {
@@ -162,13 +158,13 @@ fun WatchScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedButton(
                             onClick = onBackClick,
-                            modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
                         ) {
                             Text("Retour", color = Color.White)
                         }
                         Button(
                             onClick = { retryCounter++ },
-                            modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
                         ) {
                             Text("Réessayer")
                         }
@@ -190,6 +186,7 @@ fun WatchScreen(
 }
 
 @OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerContainer(
     data: EpisodeDetailResponse,
@@ -248,7 +245,6 @@ private fun PlayerContainer(
         seekFeedbackText = if (deltaMs > 0) "+${deltaMs / 1000}s" else "${deltaMs / 1000}s"
     }
 
-    // Pause automatically when the app goes to background
     DisposableEffect(lifecycleOwner, exoPlayer) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
@@ -261,7 +257,6 @@ private fun PlayerContainer(
         }
     }
 
-    // Properly attach & detach ExoPlayer listener + release player on dispose
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -298,7 +293,6 @@ private fun PlayerContainer(
         }
     }
 
-    // Poll position only while playing and not scrubbing
     LaunchedEffect(exoPlayer, isPlaying, isScrubbing) {
         if (!isScrubbing) {
             currentPositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
@@ -313,7 +307,6 @@ private fun PlayerContainer(
         }
     }
 
-    // Clear seek feedback badge shortly after appearing
     LaunchedEffect(seekFeedbackText) {
         if (seekFeedbackText != null) {
             delay(750)
@@ -321,7 +314,6 @@ private fun PlayerContainer(
         }
     }
 
-    // Auto-hide controls after 4.5s of inactivity while playing
     LaunchedEffect(showControls, isPlaying, showSettingsDialog, isScrubbing, interactionNonce) {
         if (showControls && isPlaying && !showSettingsDialog && !isScrubbing && playerError == null) {
             delay(4500)
@@ -329,7 +321,6 @@ private fun PlayerContainer(
         }
     }
 
-    // Keep D-Pad focus on root container when controls hide so TV remotes can always wake controls
     LaunchedEffect(showControls, showSettingsDialog) {
         if (!showControls && !showSettingsDialog) {
             try {
@@ -369,6 +360,7 @@ private fun PlayerContainer(
 
     val skipBottomPadding by animateDpAsState(
         targetValue = if (showControls) 96.dp else 28.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "skipButtonBottomPadding"
     )
 
@@ -460,12 +452,9 @@ private fun PlayerContainer(
                 }
         )
 
-        // Buffering spinner
+        // MD3E morphing buffering indicator
         if (isBuffering && playerError == null) {
-            CircularProgressIndicator(
-                modifier = Modifier.align(Alignment.Center),
-                color = MaterialTheme.colorScheme.primary
-            )
+            ContainedLoadingIndicator(modifier = Modifier.align(Alignment.Center))
         }
 
         // Brief seek feedback badge (-10s / +10s)
@@ -476,15 +465,15 @@ private fun PlayerContainer(
             modifier = Modifier.align(Alignment.Center)
         ) {
             Surface(
-                color = Color.Black.copy(alpha = 0.72f),
-                shape = RoundedCornerShape(24.dp)
+                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.88f),
+                shape = CircleShape
             ) {
                 Text(
                     text = seekFeedbackText.orEmpty(),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
                 )
             }
         }
@@ -492,14 +481,14 @@ private fun PlayerContainer(
         // Playback error overlay
         if (playerError != null) {
             Surface(
-                color = Color.Black.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp),
-                shape = RoundedCornerShape(16.dp)
+                shape = MaterialTheme.shapes.extraLarge
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -509,13 +498,13 @@ private fun PlayerContainer(
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(36.dp)
                     )
-                    Text(text = playerError!!, color = Color.White)
+                    Text(text = playerError!!, color = MaterialTheme.colorScheme.onSurface)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedButton(
                             onClick = onBack,
-                            modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
                         ) {
-                            Text("Quitter", color = Color.White)
+                            Text("Quitter")
                         }
                         Button(
                             onClick = {
@@ -524,7 +513,7 @@ private fun PlayerContainer(
                                 exoPlayer.prepare()
                                 exoPlayer.play()
                             },
-                            modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
                         ) {
                             Text("Réessayer")
                         }
@@ -554,9 +543,9 @@ private fun PlayerContainer(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color.Black.copy(alpha = 0.75f),
-                                Color.Black.copy(alpha = 0.25f),
-                                Color.Black.copy(alpha = 0.8f)
+                                Color.Black.copy(alpha = 0.72f),
+                                Color.Black.copy(alpha = 0.2f),
+                                Color.Black.copy(alpha = 0.78f)
                             )
                         )
                     )
@@ -570,14 +559,17 @@ private fun PlayerContainer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    IconButton(
+                    FilledTonalIconButton(
                         onClick = onBack,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.45f),
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier.tvFocusOutline(shape = CircleShape)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Retour",
-                            tint = Color.White
+                            contentDescription = "Retour"
                         )
                     }
 
@@ -603,19 +595,21 @@ private fun PlayerContainer(
                         )
                     }
 
-                    // Audio / Subtitles / Speed button
-                    TextButton(
+                    FilledTonalButton(
                         onClick = {
                             interactionNonce++
                             showSettingsDialog = true
                         },
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-                        modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.5f),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = "Audio, sous-titres et vitesse",
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -625,11 +619,11 @@ private fun PlayerContainer(
                     }
                 }
 
-                // Center transport controls
-                Row(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(36.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // MD3E HorizontalFloatingToolbar for transport controls
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                    modifier = Modifier.align(Alignment.Center)
                 ) {
                     IconButton(
                         onClick = { seekBy(-10_000L) },
@@ -640,28 +634,32 @@ private fun PlayerContainer(
                         Icon(
                             imageVector = Icons.Rounded.Replay10,
                             contentDescription = "Reculer de 10 secondes",
-                            tint = Color.White,
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
 
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .size(68.dp)
-                            .focusRequester(playPauseFocusRequester)
-                            .tvClickable(shape = CircleShape, focusedScale = 1.12f) {
-                                interactionNonce++
-                                if (isEnded) {
-                                    exoPlayer.seekTo(0L)
-                                    exoPlayer.play()
-                                } else if (isPlaying) {
-                                    exoPlayer.pause()
-                                } else {
-                                    exoPlayer.play()
-                                }
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    FilledIconButton(
+                        onClick = {
+                            interactionNonce++
+                            if (isEnded) {
+                                exoPlayer.seekTo(0L)
+                                exoPlayer.play()
+                            } else if (isPlaying) {
+                                exoPlayer.pause()
+                            } else {
+                                exoPlayer.play()
                             }
+                        },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier
+                            .size(60.dp)
+                            .focusRequester(playPauseFocusRequester)
+                            .tvFocusOutline(shape = CircleShape, focusedScale = 1.1f)
                     ) {
                         Icon(
                             imageVector = when {
@@ -670,12 +668,11 @@ private fun PlayerContainer(
                                 else -> Icons.Rounded.PlayArrow
                             },
                             contentDescription = if (isPlaying) "Pause" else "Lecture",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .padding(16.dp)
-                                .fillMaxSize()
+                            modifier = Modifier.size(32.dp)
                         )
                     }
+
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     IconButton(
                         onClick = { seekBy(10_000L) },
@@ -686,8 +683,7 @@ private fun PlayerContainer(
                         Icon(
                             imageVector = Icons.Rounded.Forward10,
                             contentDescription = "Avancer de 10 secondes",
-                            tint = Color.White,
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
                 }
@@ -728,7 +724,7 @@ private fun PlayerContainer(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .tvFocusOutline(shape = RoundedCornerShape(8.dp), focusedScale = 1.01f)
+                            .tvFocusOutline(shape = RoundedCornerShape(10.dp), focusedScale = 1.01f)
                             .onPreviewKeyEvent { keyEvent ->
                                 if (isTv && keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
                                     when (keyEvent.nativeKeyEvent.keyCode) {
@@ -765,10 +761,10 @@ private fun PlayerContainer(
                             FilledTonalButton(
                                 onClick = { onNext(data.nextEpisode.id) },
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = Color.White.copy(alpha = 0.16f),
+                                    containerColor = Color.White.copy(alpha = 0.18f),
                                     contentColor = Color.White
                                 ),
-                                modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                                modifier = Modifier.tvFocusOutline(shape = CircleShape)
                             ) {
                                 Text("Épisode suivant")
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -780,7 +776,7 @@ private fun PlayerContainer(
             }
         }
 
-        // Skip Recap / OP / ED button
+        // Skip Recap / OP / ED pill button
         if (skipSegment != null && playerError == null) {
             val (label, targetSeconds) = skipSegment
             Button(
@@ -793,12 +789,8 @@ private fun PlayerContainer(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 28.dp, bottom = skipBottomPadding)
-                    .tvFocusOutline(shape = RoundedCornerShape(10.dp)),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                    .tvFocusOutline(shape = CircleShape),
+                shape = CircleShape
             ) {
                 Text(text = label, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.width(4.dp))
@@ -806,7 +798,6 @@ private fun PlayerContainer(
             }
         }
 
-        // Audio / Subtitles / Playback Speed Dialog
         if (showSettingsDialog) {
             PlayerSettingsDialog(
                 audioTracks = audioTracks,
@@ -847,6 +838,7 @@ private fun PlayerContainer(
     }
 }
 
+@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerSettingsDialog(
     audioTracks: List<TrackOption>,
@@ -873,20 +865,36 @@ private fun PlayerSettingsDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 260.dp),
+                    .heightIn(max = 270.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // MD3E Connected Button Group for settings categories
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                 ) {
                     tabs.forEachIndexed { index, title ->
-                        FilterChip(
-                            selected = selectedTab == index,
-                            onClick = { selectedTab = index },
-                            label = { Text(title) },
-                            modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(8.dp))
-                        )
+                        val shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        }
+                        FilledTonalToggleButton(
+                            checked = selectedTab == index,
+                            onCheckedChange = { if (it) selectedTab = index },
+                            shapes = shapes,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
+                        ) {
+                            Text(
+                                text = title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
 
@@ -958,7 +966,7 @@ private fun PlayerSettingsDialog(
         confirmButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                modifier = Modifier.tvFocusOutline(shape = CircleShape)
             ) {
                 Text("Fermer")
             }
@@ -975,7 +983,7 @@ private fun SelectableOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tvClickable(shape = RoundedCornerShape(10.dp), onClick = onClick)
+            .tvClickable(shape = RoundedCornerShape(14.dp), onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween

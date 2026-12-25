@@ -45,7 +45,7 @@ import com.waveanime.ui.screens.catalog.CatalogViewModel
 import com.waveanime.ui.screens.detail.SeriesDetailScreen
 import com.waveanime.ui.screens.home.HomeScreen
 import com.waveanime.ui.screens.watch.WatchScreen
-import com.waveanime.ui.theme.WaveRatingGold
+import com.waveanime.ui.theme.RatingStarColor
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
@@ -57,7 +57,7 @@ private sealed interface AppOverlay {
     data class Watch(val episodeId: String) : AppOverlay
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MainScreen(
     searchViewModel: SearchViewModel = viewModel(),
@@ -97,7 +97,6 @@ fun MainScreen(
 
     val topOverlay = overlayStack.lastOrNull()
 
-    // Handle Android Back when on a non-Home root tab
     BackHandler(enabled = topOverlay == null && selectedTab != NavItem.HOME) {
         selectedTab = NavItem.HOME
     }
@@ -152,7 +151,7 @@ fun MainScreen(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             header = {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                IconButton(
+                                FilledTonalIconButton(
                                     onClick = { pushOverlay(AppOverlay.Search) },
                                     modifier = Modifier.tvFocusOutline(shape = CircleShape)
                                 ) {
@@ -201,29 +200,32 @@ fun MainScreen(
                                     title = {
                                         Text(
                                             text = selectedTab.title,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 20.sp
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     },
                                     actions = {
-                                        IconButton(onClick = { pushOverlay(AppOverlay.Search) }) {
+                                        FilledTonalIconButton(
+                                            onClick = { pushOverlay(AppOverlay.Search) },
+                                            modifier = Modifier.padding(end = 8.dp)
+                                        ) {
                                             Icon(Icons.Rounded.Search, contentDescription = "Recherche")
                                         }
                                     },
                                     colors = TopAppBarDefaults.topAppBarColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                        containerColor = MaterialTheme.colorScheme.surface
                                     )
                                 )
                             }
                         },
                         bottomBar = {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                tonalElevation = 0.dp
+                            // MD3E ShortNavigationBar
+                            ShortNavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer
                             ) {
                                 NavItem.entries.forEach { item ->
                                     val isSelected = selectedTab == item
-                                    NavigationBarItem(
+                                    ShortNavigationBarItem(
                                         selected = isSelected,
                                         onClick = { selectedTab = item },
                                         icon = {
@@ -316,6 +318,7 @@ private fun ScreenContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SearchScaffold(
     searchQuery: String,
@@ -330,51 +333,58 @@ private fun SearchScaffold(
 ) {
     Scaffold(
         topBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Row(
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = CircleShape,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .height(56.dp)
                 ) {
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour")
-                    }
-
-                    TextField(
-                        value = searchQuery,
-                        onValueChange = onQueryChange,
-                        placeholder = { Text("Rechercher un anime...") },
-                        singleLine = true,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(focusRequester)
-                    )
-
-                    if (searchQuery.isNotEmpty()) {
+                            .fillMaxSize()
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         IconButton(
-                            onClick = { onQueryChange("") },
+                            onClick = onClose,
                             modifier = Modifier.tvFocusOutline(shape = CircleShape)
                         ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Effacer")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour")
+                        }
+
+                        TextField(
+                            value = searchQuery,
+                            onValueChange = onQueryChange,
+                            placeholder = { Text("Rechercher un anime...") },
+                            singleLine = true,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            ),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(focusRequester)
+                        )
+
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onQueryChange("") },
+                                modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Effacer")
+                            }
                         }
                     }
                 }
@@ -402,14 +412,20 @@ private fun SearchScaffold(
                             .align(Alignment.Center)
                             .padding(32.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(48.dp)
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.size(64.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
                         Text(
                             text = "Recherche un anime par son titre",
                             style = MaterialTheme.typography.bodyLarge,
@@ -420,7 +436,7 @@ private fun SearchScaffold(
                 }
 
                 is SearchUiState.Loading -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    ContainedLoadingIndicator(modifier = Modifier.align(Alignment.Center))
                 }
 
                 is SearchUiState.Error -> {
@@ -431,12 +447,18 @@ private fun SearchScaffold(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.WifiOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(44.dp)
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.size(60.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WifiOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(14.dp)
+                            )
+                        }
                         Text(
                             text = searchState.message,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -444,7 +466,7 @@ private fun SearchScaffold(
                         )
                         Button(
                             onClick = onRetry,
-                            modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(50))
+                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
                         ) {
                             Text("Réessayer")
                         }
@@ -486,9 +508,9 @@ private fun SearchScaffold(
 
 @Composable
 private fun SearchResultRow(anime: SearchAnimeItem, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(20.dp)
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = shape,
         modifier = Modifier
             .fillMaxWidth()
@@ -497,7 +519,7 @@ private fun SearchResultRow(anime: SearchAnimeItem, onClick: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(8.dp),
+                .padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -506,9 +528,9 @@ private fun SearchResultRow(anime: SearchAnimeItem, onClick: () -> Unit) {
                 contentDescription = anime.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .width(56.dp)
+                    .width(58.dp)
                     .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -517,7 +539,6 @@ private fun SearchResultRow(anime: SearchAnimeItem, onClick: () -> Unit) {
                 Text(
                     text = anime.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -541,7 +562,7 @@ private fun SearchResultRow(anime: SearchAnimeItem, onClick: () -> Unit) {
                             Icon(
                                 imageVector = Icons.Rounded.Star,
                                 contentDescription = null,
-                                tint = WaveRatingGold,
+                                tint = RatingStarColor,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
@@ -566,48 +587,53 @@ private fun ComingSoonScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.widthIn(max = 360.dp)
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.widthIn(max = 380.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                modifier = Modifier.size(72.dp)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 32.dp)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(18.dp)
-                )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.size(72.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(18.dp)
+                    )
+                }
                 Text(
-                    text = "Bientôt disponible",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center
                 )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = "Bientôt disponible",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
     }

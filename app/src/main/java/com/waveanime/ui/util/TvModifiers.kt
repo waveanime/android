@@ -5,10 +5,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,12 +39,12 @@ fun rememberIsTv(): Boolean {
 }
 
 /**
- * Adds a TV focus scale + outline ring WITHOUT creating an extra focus target.
- * Place this BEFORE `.clickable(...)` or pass it as the `modifier` of focusable Material3
- * components (Button, IconButton, FilterChip, NavigationRailItem, etc.).
+ * Adds an MD3 Expressive spring-animated TV focus scale + outline ring WITHOUT creating
+ * an extra focus target.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun Modifier.tvFocusOutline(
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     focusedScale: Float = 1.05f,
     focusedBorderWidth: Dp = 2.5.dp,
     focusedBorderColor: Color? = null,
@@ -52,7 +52,7 @@ fun Modifier.tvFocusOutline(
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (isFocused) focusedScale else 1f,
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "tvFocusScale"
     )
     val borderColor = focusedBorderColor ?: MaterialTheme.colorScheme.primary
@@ -75,12 +75,8 @@ fun Modifier.tvFocusOutline(
         )
 }
 
-/**
- * Convenience modifier for cards/rows that combines proper shape clipping,
- * single-stop TV focus visual feedback, and click handling.
- */
 fun Modifier.tvClickable(
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     focusedScale: Float = 1.05f,
     focusedBorderWidth: Dp = 2.5.dp,
     focusedBorderColor: Color? = null,

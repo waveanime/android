@@ -50,7 +50,12 @@ fun HeroCarousel(
     val isTv = rememberIsTv()
     val config = LocalConfiguration.current
     val useLandscapeArtwork = isTv || config.screenWidthDp >= 600
-    val heroHeight = if (isTv) 340.dp else if (useLandscapeArtwork) 380.dp else 430.dp
+    val heroHeight = if (isTv) 340.dp else if (useLandscapeArtwork) 380.dp else 440.dp
+    val cardShape = if (isTv) {
+        MaterialTheme.shapes.extraLarge
+    } else {
+        RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+    }
 
     val pagerState = rememberPagerState(
         initialPage = 0,
@@ -80,7 +85,6 @@ fun HeroCarousel(
                     animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing)
                 )
             } catch (_: CancellationException) {
-                // Cancelled on user interaction
             }
         } else {
             progress.snapTo(0f)
@@ -90,6 +94,7 @@ fun HeroCarousel(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (isTv) Modifier.padding(horizontal = 16.dp, vertical = 8.dp) else Modifier)
             .height(heroHeight)
             .onFocusChanged { isHeroFocused = it.hasFocus }
             .onPreviewKeyEvent { keyEvent ->
@@ -107,7 +112,6 @@ fun HeroCarousel(
                                 coroutineScope.launch { pagerState.animateScrollToPage(prev) }
                                 true
                             } else {
-                                // Let focus move left into the NavigationRail on page 0
                                 false
                             }
                         }
@@ -122,8 +126,10 @@ fun HeroCarousel(
         HorizontalPager(
             state = pagerState,
             beyondViewportPageCount = 1,
-            pageSpacing = 0.dp,
-            modifier = Modifier.fillMaxSize()
+            pageSpacing = if (isTv) 16.dp else 0.dp,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(cardShape)
         ) { page ->
             val hero = heroes[page]
             val imageUrl = if (useLandscapeArtwork) {
@@ -136,7 +142,7 @@ fun HeroCarousel(
                 modifier = Modifier
                     .fillMaxSize()
                     .tvClickable(
-                        shape = RoundedCornerShape(if (isTv) 16.dp else 0.dp),
+                        shape = cardShape,
                         focusedScale = 1.01f,
                         onClick = { onHeroClick(hero) }
                     )
@@ -148,7 +154,7 @@ fun HeroCarousel(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Top scrim for status bar & floating header readability
+                // Top scrim for floating bar readability
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -156,12 +162,12 @@ fun HeroCarousel(
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
+                                colors = listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
                             )
                         )
                 )
 
-                // Bottom scrim melting cleanly into the dark background
+                // Bottom scrim melting into Material You surface
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -171,69 +177,74 @@ fun HeroCarousel(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
                                     MaterialTheme.colorScheme.surface
                                 )
                             )
                         )
                 )
 
-                // Hero metadata & CTA
+                // Hero metadata & MD3E pill CTA
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(if (isTv) 0.65f else 1f)
                         .align(Alignment.BottomStart)
-                        .padding(start = 20.dp, end = 20.dp, bottom = 36.dp),
+                        .padding(start = 20.dp, end = 20.dp, bottom = 38.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Format + Popularity + Genres row
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
                             color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(6.dp)
+                            shape = CircleShape
                         ) {
                             Text(
                                 text = MediaUrl.formatLabel(hero.format).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
 
                         hero.score?.takeIf { it > 0.0 }?.let { score ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = CircleShape
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.LocalFireDepartment,
-                                    contentDescription = "Popularité",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "${score.toInt()}%",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocalFireDepartment,
+                                        contentDescription = "Popularité",
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "${score.toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
                             }
                         }
 
-                        hero.genres.take(3).forEach { genre ->
+                        hero.genres.take(2).forEach { genre ->
                             Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
-                                shape = RoundedCornerShape(6.dp)
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
+                                shape = CircleShape
                             ) {
                                 Text(
                                     text = genre.name,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
@@ -241,8 +252,7 @@ fun HeroCarousel(
 
                     Text(
                         text = hero.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.displaySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -260,13 +270,14 @@ fun HeroCarousel(
 
                     Spacer(modifier = Modifier.height(2.dp))
 
-                    // Visual CTA pill (the whole hero card handles clicks to keep TV D-Pad single-stop)
+                    // Expressive MD3E pill CTA
                     Surface(
                         color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(10.dp)
+                        shape = CircleShape,
+                        tonalElevation = 2.dp
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -288,12 +299,12 @@ fun HeroCarousel(
             }
         }
 
-        // Progress pills
+        // Expressive progress pills
         if (heroes.size > 1) {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 10.dp),
+                    .padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -302,10 +313,10 @@ fun HeroCarousel(
                     if (isSelected) {
                         Box(
                             modifier = Modifier
-                                .height(5.dp)
-                                .width(32.dp)
+                                .height(6.dp)
+                                .width(34.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
                         ) {
                             Box(
                                 modifier = Modifier
@@ -317,10 +328,10 @@ fun HeroCarousel(
                     } else {
                         Box(
                             modifier = Modifier
-                                .height(5.dp)
+                                .height(6.dp)
                                 .width(8.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
                         )
                     }
                 }
