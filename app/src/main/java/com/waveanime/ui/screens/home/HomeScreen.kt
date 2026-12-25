@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
@@ -41,6 +42,7 @@ import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -176,6 +178,7 @@ private fun HomeContent(
 ) {
     val s = data.selections
     val isTv = rememberIsTv()
+    val coroutineScope = rememberCoroutineScope()
     val seasonTitle = buildString {
         append("Aperçu de la saison ")
         val seasonName = MediaUrl.getSeasonName(data.currentReleaseDate?.releaseSeason)
@@ -202,7 +205,12 @@ private fun HomeContent(
             item(key = "hero") {
                 HeroCarousel(
                     heroes = data.heroes,
-                    onHeroClick = { onAnimeClick(it.id) }
+                    onHeroClick = { onAnimeClick(it.id) },
+                    modifier = Modifier.onFocusChanged { focus ->
+                        if (isTv && focus.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+                            coroutineScope.launch { listState.animateScrollToItem(0) }
+                        }
+                    }
                 )
             }
         }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -24,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -49,6 +51,7 @@ import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
+import kotlinx.coroutines.launch
 
 private const val REPO_GITHUB_URL = "https://github.com/waveanime/android"
 
@@ -425,9 +428,12 @@ private fun SignedInSettingsContent(
 
     val prefs = user.preferences ?: UserPreferences()
     val refreshState = rememberPullToRefreshState()
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     val settingsList: @Composable () -> Unit = {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -496,6 +502,11 @@ private fun SignedInSettingsContent(
                         selectedLabel = audioLangLabel(prefs.audioLang),
                         options = audioOptions,
                         selectedValue = prefs.audioLang,
+                        modifier = Modifier.onFocusChanged { focus ->
+                            if (isTv && focus.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+                                coroutineScope.launch { listState.animateScrollToItem(0) }
+                            }
+                        },
                         onSelect = { code ->
                             onUpdatePreferences(UpdatePreferencesRequest(audioLang = code))
                         }
@@ -990,6 +1001,7 @@ private fun <T> SettingsDropdownItem(
     selectedLabel: String,
     options: List<Pair<T, String>>,
     selectedValue: T,
+    modifier: Modifier = Modifier,
     onSelect: (T) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -1002,7 +1014,7 @@ private fun <T> SettingsDropdownItem(
     Surface(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier

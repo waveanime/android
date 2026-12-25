@@ -1,8 +1,10 @@
 package com.waveanime.ui.screens.profile
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -12,6 +14,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -23,6 +26,7 @@ import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvFocusOutline
+import kotlinx.coroutines.launch
 
 private val SessionTopShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
 private val SessionMiddleShape = RoundedCornerShape(6.dp)
@@ -56,6 +60,8 @@ fun SessionsScreen(
     }
 
     val refreshState = rememberPullToRefreshState()
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     val bodyContent: @Composable () -> Unit = {
         if (isLoading && sessions.isEmpty()) {
@@ -64,6 +70,7 @@ fun SessionsScreen(
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -87,6 +94,18 @@ fun SessionsScreen(
                                 session = currentSession,
                                 shape = SessionSingleShape,
                                 isCurrent = true,
+                                modifier = if (isTv) {
+                                    Modifier
+                                        .onFocusChanged { focus ->
+                                            if (focus.isFocused && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+                                                coroutineScope.launch { listState.animateScrollToItem(0) }
+                                            }
+                                        }
+                                        .tvFocusOutline(shape = SessionSingleShape, focusedScale = 1.01f)
+                                        .focusable()
+                                } else {
+                                    Modifier
+                                },
                                 onRevokeClick = null
                             )
                         }
@@ -203,7 +222,13 @@ fun SessionsScreen(
                 navigationIcon = {
                     IconButton(
                         onClick = onBackClick,
-                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                        modifier = Modifier
+                            .onFocusChanged { focus ->
+                                if (isTv && focus.isFocused && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+                                    coroutineScope.launch { listState.animateScrollToItem(0) }
+                                }
+                            }
+                            .tvFocusOutline(shape = CircleShape)
                     ) {
                         WaveIcon(WaveIcons.ArrowBack, contentDescription = "Retour")
                     }
@@ -318,6 +343,7 @@ private fun SessionCard(
     session: UserSession,
     shape: Shape,
     isCurrent: Boolean,
+    modifier: Modifier = Modifier,
     onRevokeClick: (() -> Unit)?
 ) {
     Surface(
@@ -327,7 +353,7 @@ private fun SessionCard(
         } else {
             MaterialTheme.colorScheme.surfaceContainer
         },
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier

@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -38,6 +39,7 @@ import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -51,6 +53,8 @@ fun SeriesDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val listState = rememberLazyListState()
+    val isTv = rememberIsTv()
+    val coroutineScope = rememberCoroutineScope()
 
     val topBarAlpha by remember {
         derivedStateOf {
@@ -135,6 +139,11 @@ fun SeriesDetailScreen(
                 IconButton(
                     onClick = onBackClick,
                     modifier = Modifier
+                        .onFocusChanged { focus ->
+                            if (isTv && focus.isFocused && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+                                coroutineScope.launch { listState.animateScrollToItem(0) }
+                            }
+                        }
                         .tvFocusOutline(shape = CircleShape)
                         .background(
                             Color.Black.copy(alpha = (0.5f * (1f - topBarAlpha)).coerceAtLeast(0f)),
@@ -187,6 +196,7 @@ private fun DetailContent(
     }
     val episodeColumns = if (isTv || config.screenWidthDp >= 720) 2 else 1
     val primaryCtaFocusRequester = remember(data.serie.id) { FocusRequester() }
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(isTv, data.serie.id) {
         if (isTv) {
@@ -332,6 +342,11 @@ private fun DetailContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { focus ->
+                            if (focus.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+                                coroutineScope.launch { listState.animateScrollToItem(0) }
+                            }
+                        }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -599,6 +614,11 @@ private fun DetailContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onFocusChanged { focus ->
+                            if (focus.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+                                coroutineScope.launch { listState.animateScrollToItem(0) }
+                            }
+                        }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically

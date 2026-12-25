@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +16,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,6 +31,7 @@ import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @OptIn(
@@ -51,6 +54,8 @@ fun CatalogScreen(
 
     val isTv = rememberIsTv()
     val refreshState = rememberPullToRefreshState()
+    val gridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
     var showFilterModal by remember { mutableStateOf(false) }
 
     val activeExtraFiltersCount = (if (selectedOrder != SortOrder.AZ) 1 else 0) +
@@ -61,6 +66,11 @@ fun CatalogScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusChanged { focus ->
+                    if (isTv && focus.hasFocus && (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0)) {
+                        coroutineScope.launch { gridState.animateScrollToItem(0) }
+                    }
+                }
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -193,6 +203,7 @@ fun CatalogScreen(
                     } else {
                         val grid: @Composable () -> Unit = {
                             LazyVerticalGrid(
+                                state = gridState,
                                 columns = GridCells.Adaptive(if (isTv) 144.dp else 112.dp),
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
