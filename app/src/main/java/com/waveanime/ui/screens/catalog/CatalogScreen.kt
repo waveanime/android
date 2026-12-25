@@ -197,7 +197,12 @@ fun CatalogScreen(
                         val grid: @Composable () -> Unit = {
                             LazyVerticalGrid(
                                 columns = GridCells.Adaptive(if (isTv) 144.dp else 112.dp),
-                                contentPadding = PaddingValues(16.dp),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 16.dp,
+                                    bottom = if (isTv) 32.dp else 112.dp
+                                ),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                                 modifier = Modifier.fillMaxSize()

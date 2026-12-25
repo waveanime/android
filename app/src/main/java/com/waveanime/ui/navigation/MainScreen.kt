@@ -2,10 +2,16 @@ package com.waveanime.ui.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -34,7 +41,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.waveanime.data.model.GenreItem
 import com.waveanime.data.model.SearchAnimeItem
@@ -49,6 +55,7 @@ import com.waveanime.ui.theme.RatingStarColor
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 private sealed interface AppOverlay {
@@ -146,23 +153,53 @@ fun MainScreen(
 
             null -> {
                 if (isTv) {
+                    // Android TV: MD3 Expressive WideNavigationRail (expands smoothly on D-Pad focus)
+                    val railState = rememberWideNavigationRailState(WideNavigationRailValue.Collapsed)
+                    val railScope = rememberCoroutineScope()
+                    val isRailExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+
                     Row(modifier = Modifier.fillMaxSize()) {
-                        NavigationRail(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        WideNavigationRail(
+                            state = railState,
+                            modifier = Modifier.onFocusChanged { focusState ->
+                                railScope.launch {
+                                    if (focusState.hasFocus) {
+                                        railState.expand()
+                                    } else {
+                                        railState.collapse()
+                                    }
+                                }
+                            },
                             header = {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                FilledTonalIconButton(
-                                    onClick = { pushOverlay(AppOverlay.Search) },
-                                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Search, contentDescription = "Recherche")
+                                    if (isRailExpanded) {
+                                        FilledTonalButton(
+                                            onClick = { pushOverlay(AppOverlay.Search) },
+                                            shape = CircleShape,
+                                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                        ) {
+                                            Icon(Icons.Rounded.Search, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Rechercher")
+                                        }
+                                    } else {
+                                        FilledTonalIconButton(
+                                            onClick = { pushOverlay(AppOverlay.Search) },
+                                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                        ) {
+                                            Icon(Icons.Rounded.Search, contentDescription = "Rechercher")
+                                        }
+                                    }
                                 }
                             }
                         ) {
-                            Spacer(modifier = Modifier.height(12.dp))
                             NavItem.entries.forEach { item ->
                                 val isSelected = selectedTab == item
-                                NavigationRailItem(
+                                WideNavigationRailItem(
+                                    railExpanded = isRailExpanded,
                                     selected = isSelected,
                                     onClick = { selectedTab = item },
                                     icon = {
@@ -172,7 +209,7 @@ fun MainScreen(
                                         )
                                     },
                                     label = { Text(item.title) },
-                                    modifier = Modifier.tvFocusOutline(shape = RoundedCornerShape(16.dp))
+                                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
                                 )
                             }
                         }
@@ -192,8 +229,10 @@ fun MainScreen(
                         }
                     }
                 } else {
+                    // Mobile: Edge-to-edge content + MD3 Expressive Floating Pill Navbar + Detached Search FAB
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         topBar = {
                             if (selectedTab != NavItem.HOME) {
                                 TopAppBar(
@@ -204,47 +243,10 @@ fun MainScreen(
                                             fontWeight = FontWeight.Bold
                                         )
                                     },
-                                    actions = {
-                                        FilledTonalIconButton(
-                                            onClick = { pushOverlay(AppOverlay.Search) },
-                                            modifier = Modifier.padding(end = 8.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Search, contentDescription = "Recherche")
-                                        }
-                                    },
                                     colors = TopAppBarDefaults.topAppBarColors(
                                         containerColor = MaterialTheme.colorScheme.surface
                                     )
                                 )
-                            }
-                        },
-                        bottomBar = {
-                            // MD3E ShortNavigationBar
-                            ShortNavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer
-                            ) {
-                                NavItem.entries.forEach { item ->
-                                    val isSelected = selectedTab == item
-                                    ShortNavigationBarItem(
-                                        selected = isSelected,
-                                        onClick = { selectedTab = item },
-                                        icon = {
-                                            Icon(
-                                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                                contentDescription = item.title
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = item.title,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                fontSize = 11.sp,
-                                                textAlign = TextAlign.Center
-                                            )
-                                        }
-                                    )
-                                }
                             }
                         }
                     ) { innerPadding ->
@@ -252,8 +254,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(
-                                    top = if (selectedTab == NavItem.HOME) 0.dp else innerPadding.calculateTopPadding(),
-                                    bottom = innerPadding.calculateBottomPadding()
+                                    top = if (selectedTab == NavItem.HOME) 0.dp else innerPadding.calculateTopPadding()
                                 )
                         ) {
                             ScreenContent(
@@ -263,10 +264,122 @@ fun MainScreen(
                                 onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
                                 onSearchClick = { pushOverlay(AppOverlay.Search) }
                             )
+
+                            // MD3 Expressive Floating Pill Navbar + Detached Search FAB
+                            ExpressiveFloatingBottomNavigation(
+                                selectedTab = selectedTab,
+                                onSelectTab = { selectedTab = it },
+                                onSearchClick = { pushOverlay(AppOverlay.Search) },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ExpressiveFloatingBottomNavigation(
+    selectedTab: NavItem,
+    onSelectTab: (NavItem) -> Unit,
+    onSearchClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        HorizontalFloatingToolbar(
+            expanded = true,
+            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            ),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+        ) {
+            NavItem.entries.forEach { item ->
+                val isSelected = selectedTab == item
+                val containerColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "floatingNavBg"
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "floatingNavContent"
+                )
+
+                Surface(
+                    color = containerColor,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .height(44.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(),
+                            onClick = { onSelectTab(item) }
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = if (isSelected) 14.dp else 11.dp
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                            contentDescription = item.title,
+                            tint = contentColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        AnimatedVisibility(
+                            visible = isSelected,
+                            enter = expandHorizontally(
+                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+                            ) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                            exit = shrinkHorizontally(
+                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+                            ) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                        ) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = contentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Detached expressive Search FAB paired with the Floating Toolbar
+        FloatingToolbarDefaults.VibrantFloatingActionButton(
+            onClick = onSearchClick
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = "Rechercher"
+            )
         }
     }
 }

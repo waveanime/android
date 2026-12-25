@@ -140,19 +140,13 @@ fun HomeScreen(
         // Pure Material You / MD3E floating header with adaptive contrast
         if (!isTv) {
             val headerContentColor = lerp(Color.White, MaterialTheme.colorScheme.onSurface, headerAlpha)
-            val searchBgColor = lerp(
-                Color.Black.copy(alpha = 0.4f),
-                MaterialTheme.colorScheme.surfaceContainerHigh,
-                headerAlpha
-            )
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = headerAlpha))
                     .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -162,16 +156,6 @@ fun HomeScreen(
                     fontSize = 22.sp,
                     color = headerContentColor
                 )
-
-                FilledIconButton(
-                    onClick = onSearchClick,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = searchBgColor,
-                        contentColor = headerContentColor
-                    )
-                ) {
-                    Icon(Icons.Rounded.Search, contentDescription = "Rechercher")
-                }
             }
         }
     }
@@ -192,10 +176,11 @@ private fun HomeContent(
         data.currentReleaseDate?.releaseYear?.let { append(" $it") }
     }.trim().ifBlank { "Saison en cours" }
 
+    val isTv = rememberIsTv()
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 32.dp),
+        contentPadding = PaddingValues(bottom = if (isTv) 32.dp else 112.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         if (data.heroes.isNotEmpty()) {
