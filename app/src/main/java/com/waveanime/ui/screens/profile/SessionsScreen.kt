@@ -26,6 +26,7 @@ import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvFocusOutline
+import com.waveanime.ui.util.tvScrollToTopOnFocus
 import kotlinx.coroutines.launch
 
 private val SessionTopShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
@@ -96,11 +97,7 @@ fun SessionsScreen(
                                 isCurrent = true,
                                 modifier = if (isTv) {
                                     Modifier
-                                        .onFocusChanged { focus ->
-                                            if (focus.isFocused && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
-                                                coroutineScope.launch { listState.animateScrollToItem(0) }
-                                            }
-                                        }
+                                        .tvScrollToTopOnFocus(listState)
                                         .tvFocusOutline(shape = SessionSingleShape, focusedScale = 1.01f)
                                         .focusable()
                                 } else {
@@ -223,11 +220,7 @@ fun SessionsScreen(
                     IconButton(
                         onClick = onBackClick,
                         modifier = Modifier
-                            .onFocusChanged { focus ->
-                                if (isTv && focus.isFocused && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
-                                    coroutineScope.launch { listState.animateScrollToItem(0) }
-                                }
-                            }
+                            .tvScrollToTopOnFocus(listState)
                             .tvFocusOutline(shape = CircleShape)
                     ) {
                         WaveIcon(WaveIcons.ArrowBack, contentDescription = "Retour")

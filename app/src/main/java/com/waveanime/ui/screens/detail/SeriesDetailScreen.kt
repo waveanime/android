@@ -34,13 +34,15 @@ import com.waveanime.data.model.GenreItem
 import com.waveanime.data.model.SeriesDetailResponse
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.EpisodeCard
-import com.waveanime.ui.components.WaveAsyncImage
+import com.waveanime.ui.components.WaveErrorState
 import com.waveanime.ui.components.toEpisodeCardData
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
+import com.waveanime.ui.util.shareText
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
+import com.waveanime.ui.util.tvScrollToTopOnFocus
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -87,33 +89,11 @@ fun SeriesDetailScreen(
                 }
 
                 is SeriesDetailUiState.Error -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.size(60.dp)
-                        ) {
-                            WaveIcon(
-                                icon = WaveIcons.WifiOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(14.dp)
-                            )
-                        }
-                        Text(text = s.message, color = MaterialTheme.colorScheme.onSurface)
-                        Button(
-                            onClick = { viewModel.retry() },
-                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                        ) {
-                            Text("Réessayer")
-                        }
-                    }
+                    WaveErrorState(
+                        message = s.message,
+                        onRetry = { viewModel.retry() },
+                        modifier = Modifier.align(Alignment.Center)
+                    )
                 }
 
                 is SeriesDetailUiState.Success -> {
@@ -141,11 +121,7 @@ fun SeriesDetailScreen(
                 IconButton(
                     onClick = onBackClick,
                     modifier = Modifier
-                        .onFocusChanged { focus ->
-                            if (isTv && focus.isFocused && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
-                                coroutineScope.launch { listState.animateScrollToItem(0) }
-                            }
-                        }
+                        .tvScrollToTopOnFocus(listState)
                         .tvFocusOutline(shape = CircleShape)
                         .background(
                             Color.Black.copy(alpha = (0.5f * (1f - topBarAlpha)).coerceAtLeast(0f)),
@@ -244,12 +220,12 @@ private fun DetailContent(
 
     fun shareSeries() {
         val url = MediaUrl.serieWebUrl(data.serie.id)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, data.serie.displayTitle)
-            putExtra(Intent.EXTRA_TEXT, "${data.serie.displayTitle}\n$url")
-        }
-        context.startActivity(Intent.createChooser(intent, "Partager l'anime"))
+        shareText(
+            context = context,
+            subject = data.serie.displayTitle,
+            text = "${data.serie.displayTitle}\n$url",
+            chooserTitle = "Partager l'anime"
+        )
     }
 
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLowest
@@ -259,76 +235,13 @@ private fun DetailContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 44.dp)
     ) {
-        // Immersive full-bleed artwork header (Web-inspired: big poster melting into surface, no duplicate mini-poster)
         item(key = "header") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(headerHeight)
-            ) {
-                WaveAsyncImage(
-                    url = if (useLandscapeArtwork) {
-                        MediaUrl.cover(data.serie.id, isLarge = true)
-                    } else {
-                        MediaUrl.poster(data.serie.id, isLarge = true)
-                    },
-                    contentDescription = data.serie.displayTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                // Top scrim for status bar & back icon
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(100.dp)
-                        .align(Alignment.TopCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent)
-                            )
-                        )
-                )
-
-                // Smooth bottom fade into Material You surface
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0.0f to Color.Transparent,
-                                0.50f to Color.Transparent,
-                                0.80f to surfaceColor.copy(alpha = 0.82f),
-                                1.0f to surfaceColor
-                            )
-                        )
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = data.serie.displayTitle,
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    data.serie.titleJpn?.takeIf { it.isNotBlank() && it != data.serie.displayTitle }?.let { jpn ->
-                        Text(
-                            text = jpn,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+            SeriesDetailArtworkHeader(
+                serie = data.serie,
+                headerHeight = headerHeight,
+                useLandscapeArtwork = useLandscapeArtwork,
+                surfaceColor = surfaceColor
+            )
         }
 
         // On TV, place primary Play CTA right below header so D-Pad focus lands immediately on screen
@@ -346,11 +259,7 @@ private fun DetailContent(
                         .fillMaxWidth()
                         .focusRestorer(primaryCtaFocusRequester)
                         .focusGroup()
-                        .onFocusChanged { focus ->
-                            if (focus.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
-                                coroutineScope.launch { listState.animateScrollToItem(0) }
-                            }
-                        }
+                        .tvScrollToTopOnFocus(listState)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -475,34 +384,12 @@ private fun DetailContent(
             }
         }
 
-        // Structured Metadata Card (Web-inspired: Format / Date de sortie / Épisodes in MD3E tonal card)
         item(key = "metadata_card") {
-            val releaseDateLabel = buildString {
-                val seasonName = MediaUrl.getSeasonName(currentSeason?.releaseSeason)
-                if (seasonName.isNotBlank()) append(seasonName)
-                currentSeason?.releaseYear?.let {
-                    if (isNotEmpty()) append(" ")
-                    append(it)
-                }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    MetadataRow(label = "Format", value = MediaUrl.formatLabel(data.serie.format))
-                    if (releaseDateLabel.isNotBlank()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        MetadataRow(label = "Date de sortie", value = releaseDateLabel)
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    MetadataRow(label = "Épisodes", value = "${filteredEpisodes.size}")
-                }
-            }
+            SeriesMetadataCard(
+                format = data.serie.format,
+                currentSeason = currentSeason,
+                episodeCount = filteredEpisodes.size
+            )
         }
 
         // Season selector: MD3E Connected Button Group (2..4 seasons) or PrimaryScrollableTabRow (5+)
@@ -569,53 +456,9 @@ private fun DetailContent(
             }
         }
 
-        // 5-Star Visual Rating Row (Web-inspired, tinted with Material You primary)
         data.ratings?.takeIf { it.average > 0.0 }?.let { rating ->
             item(key = "rating_stars") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        for (star in 1..5) {
-                            val icon = when {
-                                rating.average >= star - 0.25 -> WaveIcons.StarFilled
-                                rating.average >= star - 0.75 -> WaveIcons.StarHalf
-                                else -> WaveIcons.Star
-                            }
-                            WaveIcon(
-                                icon = icon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = String.format(Locale.US, "%.1f / 5", rating.average),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (rating.total > 0) {
-                            Text(
-                                text = "(${rating.total} avis)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
+                SeriesRatingRow(rating = rating)
             }
         }
 
@@ -634,11 +477,7 @@ private fun DetailContent(
                         .fillMaxWidth()
                         .focusRestorer(primaryCtaFocusRequester)
                         .focusGroup()
-                        .onFocusChanged { focus ->
-                            if (focus.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
-                                coroutineScope.launch { listState.animateScrollToItem(0) }
-                            }
-                        }
+                        .tvScrollToTopOnFocus(listState)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -795,28 +634,5 @@ private fun DetailContent(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MetadataRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }

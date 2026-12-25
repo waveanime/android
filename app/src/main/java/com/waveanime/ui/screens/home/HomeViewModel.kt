@@ -29,36 +29,31 @@ class HomeViewModel : ViewModel() {
         fetchHome()
     }
 
-    fun fetchHome() {
-        fetchJob?.cancel()
-        fetchJob = viewModelScope.launch {
-            _uiState.value = HomeUiState.Loading
-            try {
-                val response = ApiClient.getHome()
-                _uiState.value = HomeUiState.Success(response)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.value = HomeUiState.Error(ApiClient.toUserMessage(e))
-            }
-        }
-    }
+    fun fetchHome() = loadHome(isPullRefresh = false)
 
-    fun refresh() {
+    fun refresh() = loadHome(isPullRefresh = true)
+
+    private fun loadHome(isPullRefresh: Boolean) {
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
-            _isRefreshing.value = true
+            if (isPullRefresh) {
+                _isRefreshing.value = true
+            } else {
+                _uiState.value = HomeUiState.Loading
+            }
             try {
                 val response = ApiClient.getHome()
                 _uiState.value = HomeUiState.Success(response)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (_uiState.value !is HomeUiState.Success) {
+                if (!isPullRefresh || _uiState.value !is HomeUiState.Success) {
                     _uiState.value = HomeUiState.Error(ApiClient.toUserMessage(e))
                 }
             } finally {
-                _isRefreshing.value = false
+                if (isPullRefresh) {
+                    _isRefreshing.value = false
+                }
             }
         }
     }

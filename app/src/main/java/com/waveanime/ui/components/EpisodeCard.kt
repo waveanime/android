@@ -376,298 +376,44 @@ fun EpisodeCard(
         }
     }
 
-    // Context Menu: MD3E ModalBottomSheet on Mobile, AlertDialog on Android TV
     if (showContextMenu) {
-        val actionsContent: @Composable () -> Unit = {
-            EpisodeContextActions(
-                episode = episode,
-                onPlay = {
+        EpisodeContextMenuOverlay(
+            episode = episode,
+            isTv = isTv,
+            onPlay = {
+                showContextMenu = false
+                onPlayClick()
+            },
+            onOpenSeries = onSeriesClick?.let { open ->
+                {
                     showContextMenu = false
-                    onPlayClick()
-                },
-                onOpenSeries = onSeriesClick?.let { open ->
-                    {
-                        showContextMenu = false
-                        open()
-                    }
-                },
-                onShare = {
-                    showContextMenu = false
-                    shareEpisode(context, episode)
-                },
-                onCopyLink = {
-                    showContextMenu = false
-                    copyEpisodeLink(context, episode)
-                },
-                onShowInfo = {
-                    showContextMenu = false
-                    showInfoDialog = true
+                    open()
                 }
-            )
-        }
-
-        if (isTv) {
-            AlertDialog(
-                onDismissRequest = { showContextMenu = false },
-                title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = episode.serieTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Saison ${episode.seasonNumber} • Épisode ${episode.formattedNumber}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
-                text = { actionsContent() },
-                confirmButton = {
-                    TextButton(
-                        onClick = { showContextMenu = false },
-                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                    ) {
-                        Text("Fermer")
-                    }
-                }
-            )
-        } else {
-            ModalBottomSheet(
-                onDismissRequest = { showContextMenu = false },
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        WaveAsyncImage(
-                            url = MediaUrl.thumbnail(episode.id, episode.serieId, episode.hasThumbnail),
-                            contentDescription = episode.serieTitle,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .width(92.dp)
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(12.dp))
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = episode.serieTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val sub = buildString {
-                                append("S${episode.seasonNumber} • Ép. ${episode.formattedNumber}")
-                                episode.cleanEpisodeTitle?.let { append(" — $it") }
-                            }
-                            Text(
-                                text = sub,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    actionsContent()
-                }
-            }
-        }
+            },
+            onShare = {
+                showContextMenu = false
+                shareEpisode(context, episode)
+            },
+            onCopyLink = {
+                showContextMenu = false
+                copyEpisodeLink(context, episode)
+            },
+            onShowInfo = {
+                showContextMenu = false
+                showInfoDialog = true
+            },
+            onDismiss = { showContextMenu = false }
+        )
     }
 
     if (showInfoDialog) {
-        AlertDialog(
-            onDismissRequest = { showInfoDialog = false },
-            icon = { WaveIcon(WaveIcons.Info, contentDescription = null) },
-            title = {
-                Text(
-                    text = episode.cleanEpisodeTitle ?: "Épisode ${episode.formattedNumber}",
-                    style = MaterialTheme.typography.titleLarge
-                )
+        EpisodeInfoDialog(
+            episode = episode,
+            onPlay = {
+                showInfoDialog = false
+                onPlayClick()
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InfoRow("Anime", episode.serieTitle)
-                    InfoRow("Épisode", "Saison ${episode.seasonNumber} • Épisode ${episode.formattedNumber}")
-                    val dur = formatEpisodeDuration(episode.durationSeconds)
-                    if (dur.isNotBlank()) InfoRow("Durée", dur)
-                    episode.views?.takeIf { it > 0L }?.let { InfoRow("Vues", "$it") }
-                    episode.releasedTimestamp?.let { ts ->
-                        InfoRow("Sortie", DateFormatters.formatRelativeAge(ts))
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showInfoDialog = false
-                        onPlayClick()
-                    },
-                    shape = CircleShape,
-                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                ) {
-                    WaveIcon(WaveIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (episode.hasProgress) "Reprendre" else "Regarder")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showInfoDialog = false },
-                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                ) {
-                    Text("Fermer")
-                }
-            }
+            onDismiss = { showInfoDialog = false }
         )
     }
-}
-
-@Composable
-private fun EpisodeContextActions(
-    episode: EpisodeCardData,
-    onPlay: () -> Unit,
-    onOpenSeries: (() -> Unit)?,
-    onShare: () -> Unit,
-    onCopyLink: () -> Unit,
-    onShowInfo: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ContextActionItem(
-            icon = WaveIcons.PlayArrow,
-            label = if (episode.hasProgress) "Reprendre la lecture" else "Lire l'épisode",
-            highlighted = true,
-            onClick = onPlay
-        )
-        if (onOpenSeries != null) {
-            ContextActionItem(
-                icon = WaveIcons.Movie,
-                label = "Voir la fiche de l'anime",
-                onClick = onOpenSeries
-            )
-        }
-        ContextActionItem(
-            icon = WaveIcons.Share,
-            label = "Partager l'épisode",
-            onClick = onShare
-        )
-        ContextActionItem(
-            icon = WaveIcons.ContentCopy,
-            label = "Copier le lien",
-            onClick = onCopyLink
-        )
-        ContextActionItem(
-            icon = WaveIcons.Info,
-            label = "Informations de l'épisode",
-            onClick = onShowInfo
-        )
-    }
-}
-
-@Composable
-private fun ContextActionItem(
-    @DrawableRes icon: Int,
-    label: String,
-    highlighted: Boolean = false,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(16.dp)
-    val bgColor = if (highlighted) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        Color.Transparent
-    }
-    val fgColor = if (highlighted) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-
-    Surface(
-        color = bgColor,
-        shape = shape,
-        modifier = Modifier
-            .fillMaxWidth()
-            .tvClickable(shape = shape, focusedScale = 1.02f, onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            WaveIcon(
-                icon = icon,
-                contentDescription = null,
-                tint = fgColor,
-                modifier = Modifier.size(22.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
-                color = fgColor
-            )
-        }
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-private fun shareEpisode(context: Context, episode: EpisodeCardData) {
-    val url = MediaUrl.episodeWebUrl(episode.id)
-    val titlePart = episode.cleanEpisodeTitle?.let { " — $it" }.orEmpty()
-    val text = "${episode.serieTitle} (S${episode.seasonNumber} Ép. ${episode.formattedNumber}$titlePart)\n$url"
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, episode.serieTitle)
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    context.startActivity(Intent.createChooser(intent, "Partager l'épisode"))
-}
-
-private fun copyEpisodeLink(context: Context, episode: EpisodeCardData) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-    val url = MediaUrl.episodeWebUrl(episode.id)
-    clipboard?.setPrimaryClip(ClipData.newPlainText("WaveAnime", url))
-    Toast.makeText(context, "Lien copié", Toast.LENGTH_SHORT).show()
 }

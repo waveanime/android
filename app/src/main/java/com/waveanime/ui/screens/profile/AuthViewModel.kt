@@ -12,6 +12,9 @@ import com.waveanime.data.model.UserSession
 import io.ktor.client.plugins.ClientRequestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -179,11 +182,17 @@ class AuthViewModel : ViewModel() {
         viewModelScope.launch {
             _isLoadingSessions.value = true
             try {
-                for (session in targets) {
-                    try {
-                        ApiClient.deleteSession(session.id)
-                    } catch (_: Exception) {
-                    }
+                coroutineScope {
+                    targets.map { session ->
+                        async {
+                            try {
+                                ApiClient.deleteSession(session.id)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }.awaitAll()
                 }
                 loadSessions()
             } finally {

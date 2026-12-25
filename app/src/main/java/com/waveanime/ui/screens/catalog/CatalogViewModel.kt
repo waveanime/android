@@ -62,30 +62,18 @@ class CatalogViewModel : ViewModel() {
         }
     }
 
-    fun loadSeries() {
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            _uiState.value = CatalogUiState.Loading
-            try {
-                val results = ApiClient.getSeries(
-                    order = _selectedOrder.value.key,
-                    genre = _selectedGenre.value?.id,
-                    format = _selectedFormat.value,
-                    limit = 60
-                )
-                _uiState.value = CatalogUiState.Success(results)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.value = CatalogUiState.Error(ApiClient.toUserMessage(e))
-            }
-        }
-    }
+    fun loadSeries() = fetchSeries(isPullRefresh = false)
 
-    fun refresh() {
+    fun refresh() = fetchSeries(isPullRefresh = true)
+
+    private fun fetchSeries(isPullRefresh: Boolean) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _isRefreshing.value = true
+            if (isPullRefresh) {
+                _isRefreshing.value = true
+            } else {
+                _uiState.value = CatalogUiState.Loading
+            }
             try {
                 val results = ApiClient.getSeries(
                     order = _selectedOrder.value.key,
@@ -97,11 +85,13 @@ class CatalogViewModel : ViewModel() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (_uiState.value !is CatalogUiState.Success) {
+                if (!isPullRefresh || _uiState.value !is CatalogUiState.Success) {
                     _uiState.value = CatalogUiState.Error(ApiClient.toUserMessage(e))
                 }
             } finally {
-                _isRefreshing.value = false
+                if (isPullRefresh) {
+                    _isRefreshing.value = false
+                }
             }
         }
     }

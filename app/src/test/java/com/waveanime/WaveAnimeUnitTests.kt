@@ -2,12 +2,15 @@ package com.waveanime
 
 import com.waveanime.data.api.ApiClient
 import com.waveanime.data.model.EpisodeDetailResponse
+import com.waveanime.data.model.EpisodeFullInfo
 import com.waveanime.data.model.EpisodeInfo
+import com.waveanime.data.model.EpisodeProgression
 import com.waveanime.data.model.HomeResponse
 import com.waveanime.data.model.ReleasedEpisodeItem
 import com.waveanime.data.model.ResumeItem
 import com.waveanime.data.model.SerieInfo
 import com.waveanime.data.model.SeriesDetailResponse
+import com.waveanime.data.model.UserPreferences
 import com.waveanime.data.model.UserProfile
 import com.waveanime.data.model.extractRemoteActivationCode
 import com.waveanime.data.model.formatEpisodeNumber
@@ -16,10 +19,21 @@ import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.formatEpisodeDuration
 import com.waveanime.ui.components.formatProgressMinutes
 import com.waveanime.ui.components.toEpisodeCardData
+import com.waveanime.ui.screens.watch.SkipChapterType
+import com.waveanime.ui.screens.watch.activeChapterAt
 import com.waveanime.ui.screens.watch.formatBitrate
 import com.waveanime.ui.screens.watch.formatMediaTime
 import com.waveanime.ui.screens.watch.formatTrackLabel
+import com.waveanime.ui.screens.watch.getStandardHeight
+import com.waveanime.ui.screens.watch.parseColorInfoCodec
+import com.waveanime.ui.screens.watch.qualityBadgeForHeight
+import com.waveanime.ui.screens.watch.resolvePreferredAudioLanguage
+import com.waveanime.ui.screens.watch.resolvePreferredSubtitleLanguage
+import com.waveanime.ui.screens.watch.resolveSupportedAudioLang
+import com.waveanime.ui.screens.watch.resolveSupportedSubtitleTrack
 import com.waveanime.ui.screens.watch.shortCodecName
+import com.waveanime.ui.screens.watch.shouldAutoSkip
+import com.waveanime.ui.screens.watch.toIso639_2
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -391,5 +405,51 @@ class WaveAnimeUnitTests {
         assertEquals("987654", extractRemoteActivationCode("987 654"))
         assertNull(extractRemoteActivationCode("https://example.com/nope"))
         assertNull(extractRemoteActivationCode("12345"))
+    }
+
+    @Test
+    fun wavePlayer_parityHelpersResolveTracksChaptersAndHdrCorrectly() {
+        assertEquals("jpn", toIso639_2("ja-JP"))
+        assertEquals("fra", toIso639_2("fr"))
+        assertEquals("kor", resolveSupportedAudioLang("ko"))
+        assertEquals("jpn", resolveSupportedAudioLang("eng"))
+        assertEquals("fra_full", resolveSupportedSubtitleTrack("fr", "Français", isDisabled = false))
+        assertEquals("fra_forced", resolveSupportedSubtitleTrack("fra", "Français (Forced)", isDisabled = false))
+        assertNull(resolveSupportedSubtitleTrack("fra", "Français", isDisabled = true))
+
+        val prefsVo = UserPreferences(audioLang = "jpn", subtitleLang = "fra", skipOp = true, skipEd = false, skipPrev = true)
+        val prefsVf = UserPreferences(audioLang = "fra", subtitleLang = "fra")
+        val resumeProg = json.decodeFromString<EpisodeProgression>("""{"audio":"fra","subtitle":"none","time":125.5}""")
+        assertEquals("fra", resolvePreferredAudioLanguage(prefsVo, resumeProg))
+        assertNull(resolvePreferredSubtitleLanguage("fra", prefsVo, resumeProg))
+        assertEquals("jpn", resolvePreferredAudioLanguage(prefsVo, null))
+        assertEquals("fra", resolvePreferredSubtitleLanguage("jpn", prefsVo, null))
+        assertNull(resolvePreferredSubtitleLanguage("fra", prefsVf, null))
+
+        assertEquals(1080, getStandardHeight(1920, 800))
+        assertEquals("FHD", qualityBadgeForHeight(1080))
+        assertEquals("4K", qualityBadgeForHeight(2160))
+        assertTrue(parseColorInfoCodec("av01.0.08M.10.0.110.09.16.09.0").contains("HDR10"))
+        assertTrue(parseColorInfoCodec("dvh1.05.06").contains("Dolby Vision"))
+        assertEquals("bt709 / bt709", parseColorInfoCodec("avc1.640028"))
+
+        val ep = EpisodeFullInfo(
+            id = "ep1",
+            seasonId = "s1",
+            serieId = "ser1",
+            prevStart = 0.0,
+            prevEnd = 30.0,
+            opStart = 60.0,
+            opEnd = 150.0,
+            edStart = 1200.0,
+            edEnd = 1290.0
+        )
+        assertEquals(SkipChapterType.RECAP, activeChapterAt(ep, 10.0)?.type)
+        assertEquals(SkipChapterType.OPENING, activeChapterAt(ep, 90.0)?.type)
+        assertEquals(SkipChapterType.ENDING, activeChapterAt(ep, 1250.0)?.type)
+        assertNull(activeChapterAt(ep, 500.0))
+        assertTrue(shouldAutoSkip(SkipChapterType.OPENING, prefsVo))
+        assertFalse(shouldAutoSkip(SkipChapterType.ENDING, prefsVo))
+        assertTrue(shouldAutoSkip(SkipChapterType.RECAP, prefsVo))
     }
 }
