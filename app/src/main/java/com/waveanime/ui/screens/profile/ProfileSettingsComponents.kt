@@ -18,8 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +25,7 @@ import com.waveanime.data.model.UserProfile
 import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
+import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
 
@@ -339,7 +338,7 @@ internal fun SettingsActionItem(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun <T> SettingsDropdownItem(
     shape: Shape,
@@ -353,13 +352,12 @@ internal fun <T> SettingsDropdownItem(
     modifier: Modifier = Modifier,
     onSelect: (T) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var anchorWidthPx by remember { mutableIntStateOf(0) }
-    val density = LocalDensity.current
+    val isTv = rememberIsTv()
+    var showPicker by remember { mutableStateOf(false) }
     val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
+        targetValue = if (showPicker) 180f else 0f,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "settingsDropdownChevron"
+        label = "settingsPickerChevron"
     )
 
     Surface(
@@ -390,109 +388,162 @@ internal fun <T> SettingsDropdownItem(
                 )
             }
 
-            Box(
+            val fieldShape = RoundedCornerShape(16.dp)
+            Surface(
+                shape = fieldShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(
+                    width = if (showPicker) 1.5.dp else 1.dp,
+                    color = if (showPicker) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                    }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onSizeChanged { anchorWidthPx = it.width }
+                    .height(52.dp)
+                    .tvClickable(shape = fieldShape, focusedScale = 1.01f) { showPicker = true }
             ) {
-                val fieldShape = RoundedCornerShape(16.dp)
-                Surface(
-                    shape = fieldShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(
-                        width = if (expanded) 1.5.dp else 1.dp,
-                        color = if (expanded) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                        }
-                    ),
+                Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .tvClickable(shape = fieldShape, focusedScale = 1.01f) { expanded = true }
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
+                    Text(
+                        text = selectedLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    WaveIcon(
+                        icon = WaveIcons.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = selectedLabel,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        WaveIcon(
-                            icon = WaveIcons.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .graphicsLayer { rotationZ = chevronRotation }
-                        )
-                    }
+                            .size(22.dp)
+                            .graphicsLayer { rotationZ = chevronRotation }
+                    )
                 }
+            }
+        }
+    }
 
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = if (anchorWidthPx > 0) {
-                        Modifier.width(with(density) { anchorWidthPx.toDp() })
-                    } else {
-                        Modifier
-                    }
-                ) {
-                    options.forEach { (value, label) ->
-                        val isSelected = value == selectedValue
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
-                            },
-                            trailingIcon = if (isSelected) {
-                                {
-                                    WaveIcon(
-                                        icon = WaveIcons.Check,
-                                        contentDescription = "Sélectionné",
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.01f)
-                                .background(
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        Color.Transparent
-                                    }
-                                ),
-                            onClick = {
-                                expanded = false
+    if (showPicker) {
+        val optionsList: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                options.forEach { (value, label) ->
+                    val isSelected = value == selectedValue
+                    val rowShape = RoundedCornerShape(16.dp)
+                    Surface(
+                        shape = rowShape,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .tvClickable(shape = rowShape, focusedScale = 1.02f) {
+                                showPicker = false
                                 if (!isSelected) onSelect(value)
                             }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = null
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isSelected) {
+                                WaveIcon(
+                                    icon = WaveIcons.Check,
+                                    contentDescription = "Sélectionné",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (isTv) {
+            AlertDialog(
+                onDismissRequest = { showPicker = false },
+                icon = {
+                    SettingsIconBadge(
+                        icon = icon,
+                        containerColor = iconContainer,
+                        iconTint = iconTint
+                    )
+                },
+                title = {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = { optionsList() },
+                confirmButton = {
+                    TextButton(
+                        onClick = { showPicker = false },
+                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                    ) {
+                        Text("Fermer")
+                    }
+                }
+            )
+        } else {
+            ModalBottomSheet(
+                onDismissRequest = { showPicker = false },
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainer
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SettingsIconBadge(
+                            icon = icon,
+                            containerColor = iconContainer,
+                            iconTint = iconTint
+                        )
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
                         )
                     }
+                    optionsList()
                 }
             }
         }
