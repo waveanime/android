@@ -11,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,6 +35,7 @@ import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
+import kotlinx.coroutines.delay
 
 internal enum class PlayerSettingsPage(val title: String) {
     ROOT("Paramètres"),
@@ -80,6 +82,7 @@ internal fun PlayerSettingsSidePanel(
 ) {
     var currentPage by remember(initialPage) { mutableStateOf(initialPage) }
     val firstItemFocusRequester = remember { FocusRequester() }
+    val headerFallbackFocusRequester = remember { FocusRequester() }
 
     fun navigateBack(fromSystemBack: Boolean = false) {
         if (fromSystemBack && currentPage == initialPage) {
@@ -104,11 +107,22 @@ internal fun PlayerSettingsSidePanel(
 
     BackHandler(onBack = { navigateBack(fromSystemBack = true) })
 
+    // Wait for AnimatedContent to attach the new page's LazyColumn before requesting focus
     LaunchedEffect(currentPage, isTv) {
-        if (isTv) {
-            try {
+        if (!isTv) return@LaunchedEffect
+        withFrameNanos { }
+        val focused = runCatching {
+            firstItemFocusRequester.requestFocus()
+            true
+        }.getOrDefault(false)
+        if (!focused) {
+            delay(80)
+            val retried = runCatching {
                 firstItemFocusRequester.requestFocus()
-            } catch (_: Exception) {
+                true
+            }.getOrDefault(false)
+            if (!retried) {
+                runCatching { headerFallbackFocusRequester.requestFocus() }
             }
         }
     }
@@ -147,6 +161,7 @@ internal fun PlayerSettingsSidePanel(
                 .padding(16.dp)
                 .width(if (isTv) 370.dp else 332.dp)
                 .fillMaxHeight()
+                .focusGroup()
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
@@ -159,7 +174,9 @@ internal fun PlayerSettingsSidePanel(
                     if (currentPage != PlayerSettingsPage.ROOT) {
                         IconButton(
                             onClick = { navigateBack(fromSystemBack = false) },
-                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                            modifier = Modifier
+                                .focusRequester(headerFallbackFocusRequester)
+                                .tvFocusOutline(shape = CircleShape)
                         ) {
                             WaveIcon(WaveIcons.ArrowBack, contentDescription = "Retour")
                         }
@@ -178,7 +195,15 @@ internal fun PlayerSettingsSidePanel(
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                        modifier = Modifier
+                            .then(
+                                if (currentPage == PlayerSettingsPage.ROOT) {
+                                    Modifier.focusRequester(headerFallbackFocusRequester)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .tvFocusOutline(shape = CircleShape)
                     ) {
                         WaveIcon(WaveIcons.Close, contentDescription = "Fermer")
                     }

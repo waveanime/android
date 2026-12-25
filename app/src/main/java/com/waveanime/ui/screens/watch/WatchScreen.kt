@@ -26,7 +26,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -235,6 +238,22 @@ private fun PlayerContainer(
 
     val rootFocusRequester = remember { FocusRequester() }
     val playPauseFocusRequester = remember { FocusRequester() }
+    val topBackFocusRequester = remember { FocusRequester() }
+    val moreSettingsFocusRequester = remember { FocusRequester() }
+    val audioBtnFocusRequester = remember { FocusRequester() }
+    val subtitlesBtnFocusRequester = remember { FocusRequester() }
+    val qualityBtnFocusRequester = remember { FocusRequester() }
+    val speedBtnFocusRequester = remember { FocusRequester() }
+
+    var isRootFocused by remember { mutableStateOf(false) }
+    var lastSettingsTriggerFocus by remember { mutableStateOf<FocusRequester?>(null) }
+    var wasSettingsOpen by remember { mutableStateOf(false) }
+
+    fun openSettings(page: PlayerSettingsPage, triggerFocus: FocusRequester) {
+        interactionNonce++
+        lastSettingsTriggerFocus = triggerFocus
+        activeSettingsPage = page
+    }
 
     val bandwidthMeter = remember(episode.id) {
         DefaultBandwidthMeter.Builder(context).build()
@@ -540,20 +559,6 @@ private fun PlayerContainer(
         }
     }
 
-    LaunchedEffect(showControls, activeSettingsPage) {
-        if (!showControls && activeSettingsPage == null) {
-            runCatching { rootFocusRequester.requestFocus() }
-        }
-    }
-
-    BackHandler {
-        when {
-            activeSettingsPage != null -> activeSettingsPage = null
-            isTv && showControls && playerError == null -> showControls = false
-            else -> onBack()
-        }
-    }
-
     val displayedPositionMs = if (isScrubbing) scrubPositionMs else currentPositionMs
     val currentSec = displayedPositionMs / 1000.0
     val activeChapter = remember(currentSec, episode) { activeChapterAt(episode, currentSec) }
@@ -566,6 +571,72 @@ private fun PlayerContainer(
         } else {
             val isEndingTail = activeChapter?.type == SkipChapterType.ENDING && shouldAutoSkip(SkipChapterType.ENDING, userPreferences)
             isEnded || isEndingTail
+        }
+    }
+
+    // Deterministic TV focus restoration across controls show/hide & settings panel open/close
+    LaunchedEffect(isTv, showControls, activeSettingsPage, playerError, showNextEpisodeCard) {
+        if (!isTv) return@LaunchedEffect
+        val isSettingsOpen = activeSettingsPage != null
+        when {
+            isSettingsOpen -> {
+                wasSettingsOpen = true
+            }
+
+            playerError != null -> {
+                wasSettingsOpen = false
+            }
+
+            !showControls -> {
+                wasSettingsOpen = false
+                if (!showNextEpisodeCard) {
+                    withFrameNanos { }
+                    runCatching { rootFocusRequester.requestFocus() }
+                    delay(120)
+                    if (!isRootFocused) {
+                        runCatching { rootFocusRequester.requestFocus() }
+                    }
+                }
+            }
+
+            wasSettingsOpen -> {
+                // Settings panel just closed while controls stayed visible: restore focus to the button that opened it
+                wasSettingsOpen = false
+                val target = lastSettingsTriggerFocus ?: playPauseFocusRequester
+                withFrameNanos { }
+                val ok = runCatching { target.requestFocus(); true }.getOrDefault(false)
+                if (!ok) {
+                    delay(80)
+                    runCatching { target.requestFocus() }
+                        .onFailure { runCatching { playPauseFocusRequester.requestFocus() } }
+                }
+            }
+
+            showControls -> {
+                // Controls just became visible: focus Play/Pause cleanly once mounted
+                withFrameNanos { }
+                val ok = runCatching { playPauseFocusRequester.requestFocus(); true }.getOrDefault(false)
+                if (!ok) {
+                    delay(80)
+                    runCatching { playPauseFocusRequester.requestFocus() }
+                }
+            }
+        }
+    }
+
+    BackHandler {
+        when {
+            activeSettingsPage != null -> {
+                activeSettingsPage = null
+                interactionNonce++
+            }
+            showNextEpisodeCard -> {
+                nextEpisodeDismissed = true
+            }
+            isTv && showControls && playerError == null -> {
+                showControls = false
+            }
+            else -> onBack()
         }
     }
 
@@ -620,6 +691,7 @@ private fun PlayerContainer(
         modifier = Modifier
             .fillMaxSize()
             .focusRequester(rootFocusRequester)
+            .onFocusChanged { isRootFocused = it.isFocused }
             .focusable()
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
@@ -632,7 +704,9 @@ private fun PlayerContainer(
                     return@onPreviewKeyEvent true
                 }
 
-                if (!showControls) {
+                // When controls are hidden, only intercept D-Pad if the video root itself holds focus
+                // (never swallow OK/D-Pad presses meant for the Skip Intro button or Next Episode card)
+                if (!showControls && activeSettingsPage == null && isRootFocused) {
                     when (code) {
                         KeyEvent.KEYCODE_DPAD_LEFT -> {
                             seekBy(-10_000L)
@@ -815,15 +889,17 @@ private fun PlayerContainer(
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            LaunchedEffect(Unit) {
-                if (isTv) {
-                    runCatching { playPauseFocusRequester.requestFocus() }
-                }
-            }
-
+            // Trap D-Pad focus inside PlayerSettingsSidePanel whenever it is open
+            val controlsInteractive = activeSettingsPage == null
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .focusProperties {
+                        onEnter = {
+                            if (!controlsInteractive) cancelFocusChange()
+                        }
+                    }
+                    .focusGroup()
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
@@ -839,6 +915,7 @@ private fun PlayerContainer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopStart)
+                        .focusRestorer(topBackFocusRequester)
                         .focusGroup()
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -850,7 +927,9 @@ private fun PlayerContainer(
                             containerColor = Color.Black.copy(alpha = 0.45f),
                             contentColor = Color.White
                         ),
-                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                        modifier = Modifier
+                            .focusRequester(topBackFocusRequester)
+                            .tvFocusOutline(shape = CircleShape)
                     ) {
                         WaveIcon(WaveIcons.ArrowBack, contentDescription = "Retour")
                     }
@@ -909,26 +988,26 @@ private fun PlayerContainer(
                     }
 
                     FilledTonalIconButton(
-                        onClick = {
-                            interactionNonce++
-                            activeSettingsPage = PlayerSettingsPage.ROOT
-                        },
+                        onClick = { openSettings(PlayerSettingsPage.ROOT, moreSettingsFocusRequester) },
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = Color.Black.copy(alpha = 0.5f),
                             contentColor = Color.White
                         ),
-                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                        modifier = Modifier
+                            .focusRequester(moreSettingsFocusRequester)
+                            .tvFocusOutline(shape = CircleShape)
                     ) {
                         WaveIcon(WaveIcons.MoreVert, contentDescription = "Paramètres du lecteur")
                     }
                 }
 
-                // Center MD3E floating transport toolbar
+                // Center MD3E floating transport toolbar (always restores to Play/Pause on D-Pad Up/Down)
                 HorizontalFloatingToolbar(
                     expanded = true,
                     colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
                     modifier = Modifier
                         .align(Alignment.Center)
+                        .focusRestorer(playPauseFocusRequester)
                         .focusGroup()
                 ) {
                     IconButton(
@@ -1027,6 +1106,7 @@ private fun PlayerContainer(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .focusRestorer(audioBtnFocusRequester)
                             .focusGroup(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -1062,15 +1142,14 @@ private fun PlayerContainer(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             FilledTonalIconButton(
-                                onClick = {
-                                    interactionNonce++
-                                    activeSettingsPage = PlayerSettingsPage.AUDIO
-                                },
+                                onClick = { openSettings(PlayerSettingsPage.AUDIO, audioBtnFocusRequester) },
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = Color.White.copy(alpha = 0.15f),
                                     contentColor = Color.White
                                 ),
-                                modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                modifier = Modifier
+                                    .focusRequester(audioBtnFocusRequester)
+                                    .tvFocusOutline(shape = CircleShape)
                             ) {
                                 WaveIcon(
                                     icon = WaveIcons.RecordVoiceOver,
@@ -1080,10 +1159,7 @@ private fun PlayerContainer(
                             }
 
                             FilledTonalIconButton(
-                                onClick = {
-                                    interactionNonce++
-                                    activeSettingsPage = PlayerSettingsPage.SUBTITLES
-                                },
+                                onClick = { openSettings(PlayerSettingsPage.SUBTITLES, subtitlesBtnFocusRequester) },
                                 colors = IconButtonDefaults.filledTonalIconButtonColors(
                                     containerColor = if (activeSubtitlesOn) {
                                         MaterialTheme.colorScheme.primaryContainer
@@ -1096,7 +1172,9 @@ private fun PlayerContainer(
                                         Color.White
                                     }
                                 ),
-                                modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                modifier = Modifier
+                                    .focusRequester(subtitlesBtnFocusRequester)
+                                    .tvFocusOutline(shape = CircleShape)
                             ) {
                                 WaveIcon(
                                     icon = WaveIcons.Subtitles,
@@ -1106,17 +1184,16 @@ private fun PlayerContainer(
                             }
 
                             FilledTonalButton(
-                                onClick = {
-                                    interactionNonce++
-                                    activeSettingsPage = PlayerSettingsPage.QUALITY
-                                },
+                                onClick = { openSettings(PlayerSettingsPage.QUALITY, qualityBtnFocusRequester) },
                                 shape = CircleShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = Color.White.copy(alpha = 0.15f),
                                     contentColor = Color.White
                                 ),
-                                modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                modifier = Modifier
+                                    .focusRequester(qualityBtnFocusRequester)
+                                    .tvFocusOutline(shape = CircleShape)
                             ) {
                                 WaveIcon(
                                     icon = WaveIcons.Tune,
@@ -1133,10 +1210,7 @@ private fun PlayerContainer(
 
                             if (playbackSpeed != 1.0f || isTv) {
                                 FilledTonalButton(
-                                    onClick = {
-                                        interactionNonce++
-                                        activeSettingsPage = PlayerSettingsPage.SPEED
-                                    },
+                                    onClick = { openSettings(PlayerSettingsPage.SPEED, speedBtnFocusRequester) },
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     colors = ButtonDefaults.filledTonalButtonColors(
@@ -1151,7 +1225,9 @@ private fun PlayerContainer(
                                             Color.White
                                         }
                                     ),
-                                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                    modifier = Modifier
+                                        .focusRequester(speedBtnFocusRequester)
+                                        .tvFocusOutline(shape = CircleShape)
                                 ) {
                                     WaveIcon(
                                         icon = WaveIcons.FastForward,
@@ -1195,8 +1271,8 @@ private fun PlayerContainer(
             }
         }
 
-        // Skip Recap / OP / ED pill button (hidden when Next Episode card is active)
-        if (activeChapter != null && !showNextEpisodeCard && playerError == null) {
+        // Skip Recap / OP / ED pill button (hidden when Next Episode card is active or settings open)
+        if (activeChapter != null && !showNextEpisodeCard && activeSettingsPage == null && playerError == null) {
             Button(
                 onClick = {
                     val targetMs = (activeChapter.targetSeconds * 1000.0).toLong().coerceAtLeast(0L)

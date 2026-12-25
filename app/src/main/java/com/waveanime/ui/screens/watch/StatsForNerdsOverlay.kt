@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
+import com.waveanime.ui.util.rememberIsTv
 import java.util.Locale
 
 @Composable
@@ -29,6 +31,7 @@ internal fun StatsForNerdsOverlay(
     onCopy: () -> Unit,
     onClose: () -> Unit
 ) {
+    val isTv = rememberIsTv()
     Surface(
         color = Color.Black.copy(alpha = 0.80f),
         shape = RoundedCornerShape(16.dp),
@@ -51,28 +54,34 @@ internal fun StatsForNerdsOverlay(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    IconButton(
-                        onClick = onCopy,
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        WaveIcon(
-                            icon = WaveIcons.ContentCopy,
-                            contentDescription = "Copier les stats",
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        WaveIcon(
-                            icon = WaveIcons.Close,
-                            contentDescription = "Fermer Stats for Nerds",
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(14.dp)
-                        )
+                if (!isTv) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(
+                            onClick = onCopy,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            WaveIcon(
+                                icon = WaveIcons.ContentCopy,
+                                contentDescription = "Copier les stats",
+                                tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            WaveIcon(
+                                icon = WaveIcons.Close,
+                                contentDescription = "Fermer Stats for Nerds",
+                                tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }
