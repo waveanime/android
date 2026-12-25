@@ -252,7 +252,7 @@ fun EpisodeCard(
                             .align(Alignment.BottomEnd)
                             .padding(
                                 end = 6.dp,
-                                bottom = if (episode.hasProgress) 12.dp else 6.dp
+                                bottom = if (episode.hasProgress) 10.dp else 6.dp
                             )
                     ) {
                         Text(
@@ -265,17 +265,25 @@ fun EpisodeCard(
                     }
                 }
 
-                // MD3E wavy progress bar along the bottom edge
+                // Clean static progress bar along the bottom edge
                 if (episode.hasProgress) {
-                    LinearWavyProgressIndicator(
-                        progress = { episode.progressFraction },
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.White.copy(alpha = 0.32f)
-                    )
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.28f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(episode.progressFraction)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
                 }
             }
 

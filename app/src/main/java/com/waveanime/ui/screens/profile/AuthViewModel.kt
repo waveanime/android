@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.waveanime.data.api.ApiClient
 import com.waveanime.data.auth.SessionStore
+import com.waveanime.data.model.RemoteClaimMeta
 import com.waveanime.data.model.RemoteClaimedPayload
 import com.waveanime.data.model.UpdatePreferencesRequest
 import com.waveanime.data.model.UserProfile
+import com.waveanime.data.model.UserSession
 import io.ktor.client.plugins.ClientRequestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -28,6 +30,14 @@ sealed interface RemoteLoginState {
     data class Error(val message: String) : RemoteLoginState
 }
 
+sealed interface RemoteApproveState {
+    data object Idle : RemoteApproveState
+    data object Loading : RemoteApproveState
+    data class ReadyToApprove(val code: String, val meta: RemoteClaimMeta?) : RemoteApproveState
+    data object Approved : RemoteApproveState
+    data class Error(val message: String) : RemoteApproveState
+}
+
 class AuthViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Loading)
@@ -41,6 +51,15 @@ class AuthViewModel : ViewModel() {
 
     private val _remoteLoginState = MutableStateFlow<RemoteLoginState>(RemoteLoginState.Idle)
     val remoteLoginState = _remoteLoginState.asStateFlow()
+
+    private val _sessions = MutableStateFlow<List<UserSession>>(emptyList())
+    val sessions = _sessions.asStateFlow()
+
+    private val _isLoadingSessions = MutableStateFlow(false)
+    val isLoadingSessions = _isLoadingSessions.asStateFlow()
+
+    private val _remoteApproveState = MutableStateFlow<RemoteApproveState>(RemoteApproveState.Idle)
+    val remoteApproveState = _remoteApproveState.asStateFlow()
 
     private val _authVersion = MutableStateFlow(0)
     val authVersion = _authVersion.asStateFlow()
@@ -63,29 +82,129 @@ class AuthViewModel : ViewModel() {
         val token = SessionStore.getToken()
         if (token.isNullOrBlank()) {
             _uiState.value = AuthUiState.SignedOut
+            _sessions.value = emptyList()
             return
         }
 
         viewModelScope.launch {
-            _uiState.value = AuthUiState.Loading
+            if (_uiState.value !is AuthUiState.SignedIn) {
+                _uiState.value = AuthUiState.Loading
+            }
             try {
                 val user = ApiClient.getMe()
                 _uiState.value = AuthUiState.SignedIn(user)
+                loadSessions()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ClientRequestException) {
                 if (e.response.status.value == 401) {
                     SessionStore.clearToken()
                     _uiState.value = AuthUiState.SignedOut
+                    _sessions.value = emptyList()
                 } else {
                     _errorMessage.value = ApiClient.toUserMessage(e)
-                    _uiState.value = AuthUiState.SignedOut
+                    if (_uiState.value !is AuthUiState.SignedIn) {
+                        _uiState.value = AuthUiState.SignedOut
+                    }
                 }
             } catch (e: Exception) {
                 _errorMessage.value = ApiClient.toUserMessage(e)
-                _uiState.value = AuthUiState.SignedOut
+                if (_uiState.value !is AuthUiState.SignedIn) {
+                    _uiState.value = AuthUiState.SignedOut
+                }
             }
         }
+    }
+
+    fun loadSessions() {
+        viewModelScope.launch {
+            _isLoadingSessions.value = true
+            try {
+                _sessions.value = ApiClient.getSessions()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep previous sessions list on transient error
+            } finally {
+                _isLoadingSessions.value = false
+            }
+        }
+    }
+
+    fun revokeSession(sessionId: String) {
+        val currentSessionId = (_uiState.value as? AuthUiState.SignedIn)?.user?.sessionId
+        if (sessionId == currentSessionId) {
+            logout()
+            return
+        }
+        viewModelScope.launch {
+            try {
+                ApiClient.deleteSession(sessionId)
+                _sessions.value = _sessions.value.filterNot { it.id == sessionId }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _errorMessage.value = ApiClient.toUserMessage(e)
+            }
+        }
+    }
+
+    fun claimRemoteCode(rawCode: String) {
+        val code = rawCode.filter { it.isDigit() }
+        if (code.length != 6) {
+            _remoteApproveState.value = RemoteApproveState.Error("Saisis un code à 6 chiffres.")
+            return
+        }
+        viewModelScope.launch {
+            _remoteApproveState.value = RemoteApproveState.Loading
+            try {
+                val response = ApiClient.claimRemoteCode(code)
+                _remoteApproveState.value = RemoteApproveState.ReadyToApprove(code, response.meta)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ClientRequestException) {
+                val msg = when (e.response.status.value) {
+                    400 -> "Code invalide ou expiré."
+                    409 -> "Ce code est déjà en cours d'utilisation."
+                    else -> ApiClient.toUserMessage(e)
+                }
+                _remoteApproveState.value = RemoteApproveState.Error(msg)
+            } catch (e: Exception) {
+                _remoteApproveState.value = RemoteApproveState.Error(ApiClient.toUserMessage(e))
+            }
+        }
+    }
+
+    fun approveRemoteCode(code: String) {
+        viewModelScope.launch {
+            _remoteApproveState.value = RemoteApproveState.Loading
+            try {
+                ApiClient.approveRemoteCode(code)
+                _remoteApproveState.value = RemoteApproveState.Approved
+                loadSessions()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _remoteApproveState.value = RemoteApproveState.Error(ApiClient.toUserMessage(e))
+            }
+        }
+    }
+
+    fun cancelRemoteCode(code: String?) {
+        val activeCode = code?.takeIf { it.length == 6 }
+        _remoteApproveState.value = RemoteApproveState.Idle
+        if (activeCode != null) {
+            viewModelScope.launch {
+                try {
+                    ApiClient.cancelRemoteCode(activeCode)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    fun resetRemoteApproveState() {
+        _remoteApproveState.value = RemoteApproveState.Idle
     }
 
     fun completeDiscordOAuth(code: String) {
@@ -135,7 +254,6 @@ class AuthViewModel : ViewModel() {
                         }
                     }
                 )
-                // Stream closed before approval (e.g. 5 min timeout or cancelled remotely)
                 if (_uiState.value !is AuthUiState.SignedIn && _remoteLoginState.value !is RemoteLoginState.Idle) {
                     _remoteLoginState.value = RemoteLoginState.Error("Code expiré. Génère un nouveau code.")
                 }
@@ -158,6 +276,7 @@ class AuthViewModel : ViewModel() {
         val user = ApiClient.getMe()
         _uiState.value = AuthUiState.SignedIn(user)
         _authVersion.value++
+        loadSessions()
     }
 
     fun updatePreferences(request: UpdatePreferencesRequest) {
@@ -183,10 +302,10 @@ class AuthViewModel : ViewModel() {
                     try {
                         ApiClient.deleteSession(sessionId)
                     } catch (_: Exception) {
-                        // Proceed with local sign-out even if remote revocation fails
                     }
                 }
                 SessionStore.clearToken()
+                _sessions.value = emptyList()
                 _uiState.value = AuthUiState.SignedOut
                 _authVersion.value++
             } finally {

@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.waveanime.data.api.ApiClient
@@ -57,6 +59,7 @@ import com.waveanime.ui.screens.catalog.CatalogViewModel
 import com.waveanime.ui.screens.detail.SeriesDetailScreen
 import com.waveanime.ui.screens.home.HomeScreen
 import com.waveanime.ui.screens.home.HomeViewModel
+import com.waveanime.ui.screens.profile.AuthUiState
 import com.waveanime.ui.screens.profile.AuthViewModel
 import com.waveanime.ui.screens.profile.DiscordOAuthScreen
 import com.waveanime.ui.screens.profile.ProfileScreen
@@ -88,6 +91,8 @@ fun MainScreen(
 
     var selectedTab by rememberSaveable { mutableStateOf(NavItem.HOME) }
     val overlayStack = remember { mutableStateListOf<AppOverlay>() }
+    val authState by authViewModel.uiState.collectAsState()
+    val userAvatarUrl = (authState as? AuthUiState.SignedIn)?.user?.avatarUrl
     val authVersion by authViewModel.authVersion.collectAsState()
     val pendingOAuthEvent by AuthCallbackBus.pendingEvent.collectAsState()
 
@@ -282,10 +287,18 @@ fun MainScreen(
                                     selected = isSelected,
                                     onClick = { selectedTab = item },
                                     icon = {
-                                        Icon(
-                                            imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = item.title
-                                        )
+                                        if (item == NavItem.PROFILE && userAvatarUrl != null) {
+                                            NavbarUserAvatar(
+                                                avatarUrl = userAvatarUrl,
+                                                isSelected = isSelected,
+                                                size = 24.dp
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = item.title
+                                            )
+                                        }
                                     },
                                     label = { Text(item.title) },
                                     modifier = Modifier.tvFocusOutline(shape = CircleShape)
@@ -341,6 +354,7 @@ fun MainScreen(
                             ) {
                                 ExpressiveFloatingBottomNavigation(
                                     selectedTab = selectedTab,
+                                    userAvatarUrl = userAvatarUrl,
                                     onSelectTab = { selectedTab = it },
                                     onSearchClick = { pushOverlay(AppOverlay.Search) }
                                 )
@@ -376,6 +390,7 @@ fun MainScreen(
 @Composable
 private fun ExpressiveFloatingBottomNavigation(
     selectedTab: NavItem,
+    userAvatarUrl: String?,
     onSelectTab: (NavItem) -> Unit,
     onSearchClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -455,12 +470,20 @@ private fun ExpressiveFloatingBottomNavigation(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                            contentDescription = item.title,
-                            tint = contentColor,
-                            modifier = Modifier.size(21.dp)
-                        )
+                        if (item == NavItem.PROFILE && userAvatarUrl != null) {
+                            NavbarUserAvatar(
+                                avatarUrl = userAvatarUrl,
+                                isSelected = isSelected,
+                                size = 22.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.title,
+                                tint = contentColor,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                         if (labelAlpha > 0.05f) {
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
@@ -479,6 +502,29 @@ private fun ExpressiveFloatingBottomNavigation(
             }
         }
     }
+}
+
+@Composable
+private fun NavbarUserAvatar(
+    avatarUrl: String,
+    isSelected: Boolean,
+    size: Dp
+) {
+    WaveAsyncImage(
+        url = avatarUrl,
+        contentDescription = "Profil",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .then(
+                if (isSelected) {
+                    Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
+    )
 }
 
 @Composable

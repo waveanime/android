@@ -5,6 +5,7 @@ import com.waveanime.data.auth.SessionStore
 import com.waveanime.data.model.EpisodeDetailResponse
 import com.waveanime.data.model.GenreItem
 import com.waveanime.data.model.HomeResponse
+import com.waveanime.data.model.RemoteClaimResponse
 import com.waveanime.data.model.RemoteClaimedPayload
 import com.waveanime.data.model.RemoteHelloPayload
 import com.waveanime.data.model.SearchAnimeItem
@@ -13,6 +14,7 @@ import com.waveanime.data.model.TokenResponse
 import com.waveanime.data.model.UpdatePreferencesRequest
 import com.waveanime.data.model.UserPreferences
 import com.waveanime.data.model.UserProfile
+import com.waveanime.data.model.UserSession
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
@@ -27,6 +29,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
+import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -40,6 +43,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -150,6 +156,8 @@ object ApiClient {
 
     suspend fun getMe(): UserProfile = client.get("$BASE_URL/me").body()
 
+    suspend fun getSessions(): List<UserSession> = client.get("$BASE_URL/me/sessions").body()
+
     suspend fun deleteSession(sessionId: String) {
         client.delete(BASE_URL) {
             url {
@@ -159,10 +167,44 @@ object ApiClient {
     }
 
     suspend fun updatePreferences(request: UpdatePreferencesRequest): UserPreferences {
+        val payload = buildJsonObject {
+            request.audioLang?.let { put("audio_lang", it) }
+            if (request.updateSubtitleLang) {
+                if (request.subtitleLang == null) {
+                    put("subtitle_lang", JsonNull)
+                } else {
+                    put("subtitle_lang", request.subtitleLang)
+                }
+            }
+            request.skipOp?.let { put("skip_op", it) }
+            request.skipEd?.let { put("skip_ed", it) }
+            request.skipPrev?.let { put("skip_prev", it) }
+        }
         return client.patch("$BASE_URL/me/preferences") {
             contentType(ContentType.Application.Json)
-            setBody(request)
+            setBody(payload)
         }.body()
+    }
+
+    suspend fun claimRemoteCode(code: String): RemoteClaimResponse {
+        return client.post("$BASE_URL/auth/remote/claim") {
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("code", code) })
+        }.body()
+    }
+
+    suspend fun approveRemoteCode(code: String) {
+        client.post("$BASE_URL/auth/remote/approve") {
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("code", code) })
+        }
+    }
+
+    suspend fun cancelRemoteCode(code: String) {
+        client.post("$BASE_URL/auth/remote/cancel") {
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("code", code) })
+        }
     }
 
     /**
