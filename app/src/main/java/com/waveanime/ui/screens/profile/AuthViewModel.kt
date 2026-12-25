@@ -172,6 +172,26 @@ class AuthViewModel : ViewModel() {
         }
     }
 
+    fun revokeAllOtherSessions() {
+        val currentSessionId = (_uiState.value as? AuthUiState.SignedIn)?.user?.sessionId
+        val targets = _sessions.value.filter { it.id != currentSessionId }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            _isLoadingSessions.value = true
+            try {
+                for (session in targets) {
+                    try {
+                        ApiClient.deleteSession(session.id)
+                    } catch (_: Exception) {
+                    }
+                }
+                loadSessions()
+            } finally {
+                _isLoadingSessions.value = false
+            }
+        }
+    }
+
     fun claimRemoteCode(rawCode: String) {
         val code = rawCode.filter { it.isDigit() }
         if (code.length != 6) {

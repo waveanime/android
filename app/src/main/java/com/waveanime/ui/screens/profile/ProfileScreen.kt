@@ -5,12 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.annotation.DrawableRes
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -41,7 +42,6 @@ import com.waveanime.data.model.UpdatePreferencesRequest
 import com.waveanime.data.model.UserPreferences
 import com.waveanime.data.model.UserProfile
 import com.waveanime.data.model.UserSession
-import com.waveanime.data.util.DateFormatters
 import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
@@ -57,6 +57,7 @@ fun ProfileScreen(
     authViewModel: AuthViewModel,
     onOpenDiscordLogin: () -> Unit,
     onOpenQrScanner: () -> Unit,
+    onOpenSessions: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by authViewModel.uiState.collectAsState()
@@ -117,12 +118,11 @@ fun ProfileScreen(
                     errorMessage = errorMessage,
                     onUpdatePreferences = { authViewModel.updatePreferences(it) },
                     onRefreshProfile = { authViewModel.refreshProfile() },
-                    onRefreshSessions = { authViewModel.loadSessions() },
-                    onRevokeSession = { authViewModel.revokeSession(it) },
                     onClaimRemoteCode = { authViewModel.claimRemoteCode(it) },
                     onApproveRemoteCode = { authViewModel.approveRemoteCode(it) },
                     onCancelRemoteCode = { authViewModel.cancelRemoteCode(it) },
                     onOpenQrScanner = onOpenQrScanner,
+                    onOpenSessions = onOpenSessions,
                     onLogout = { authViewModel.logout() }
                 )
             }
@@ -412,17 +412,15 @@ private fun SignedInSettingsContent(
     errorMessage: String?,
     onUpdatePreferences: (UpdatePreferencesRequest) -> Unit,
     onRefreshProfile: () -> Unit,
-    onRefreshSessions: () -> Unit,
-    onRevokeSession: (String) -> Unit,
     onClaimRemoteCode: (String) -> Unit,
     onApproveRemoteCode: (String) -> Unit,
     onCancelRemoteCode: (String?) -> Unit,
     onOpenQrScanner: () -> Unit,
+    onOpenSessions: () -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
-    var showSessionsSheet by remember { mutableStateOf(false) }
 
     val prefs = user.preferences ?: UserPreferences()
     val refreshState = rememberPullToRefreshState()
@@ -470,152 +468,53 @@ private fun SignedInSettingsContent(
                 }
             }
 
-            // 2. Lecture (Audio, Subtitles, Auto-Skip)
+            // 2. Lecture (Audio & Subtitles dropdowns + Auto-Skip switches)
             item(key = "playback_section") {
+                val audioOptions = remember {
+                    listOf(
+                        "jpn" to "Japonais (VO)",
+                        "fra" to "Français (VF)",
+                        "kor" to "Coréen",
+                        "zho" to "Chinois"
+                    )
+                }
+                val subtitleOptions = remember {
+                    listOf(
+                        "fra" to "Français",
+                        null to "Désactivés"
+                    )
+                }
+
                 SettingsSection(title = "Lecture") {
-                    Surface(
+                    SettingsDropdownItem(
                         shape = TopGroupShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                SettingsIconBadge(
-                                    icon = WaveIcons.RecordVoiceOver,
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Langue audio par défaut",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = audioLangLabel(prefs.audioLang),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            val audioOptions = listOf(
-                                "jpn" to "Japonais",
-                                "fra" to "Français",
-                                "kor" to "Coréen",
-                                "zho" to "Chinois"
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-                            ) {
-                                audioOptions.forEachIndexed { index, (code, label) ->
-                                    val shapes = when (index) {
-                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                        audioOptions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                    }
-                                    FilledTonalToggleButton(
-                                        checked = prefs.audioLang == code,
-                                        onCheckedChange = {
-                                            if (it) onUpdatePreferences(UpdatePreferencesRequest(audioLang = code))
-                                        },
-                                        shapes = shapes,
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
+                        icon = WaveIcons.RecordVoiceOver,
+                        iconContainer = MaterialTheme.colorScheme.primaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        title = "Langue audio par défaut",
+                        selectedLabel = audioLangLabel(prefs.audioLang),
+                        options = audioOptions,
+                        selectedValue = prefs.audioLang,
+                        onSelect = { code ->
+                            onUpdatePreferences(UpdatePreferencesRequest(audioLang = code))
                         }
-                    }
+                    )
 
-                    Surface(
+                    SettingsDropdownItem(
                         shape = MiddleGroupShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                SettingsIconBadge(
-                                    icon = WaveIcons.Subtitles,
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Sous-titres par défaut",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = if (prefs.subtitleLang == "fra") "Français" else "Désactivés",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-                            ) {
-                                FilledTonalToggleButton(
-                                    checked = prefs.subtitleLang == "fra",
-                                    onCheckedChange = {
-                                        if (it) {
-                                            onUpdatePreferences(
-                                                UpdatePreferencesRequest(subtitleLang = "fra", updateSubtitleLang = true)
-                                            )
-                                        }
-                                    },
-                                    shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
-                                ) {
-                                    Text("Français", style = MaterialTheme.typography.labelMedium)
-                                }
-                                FilledTonalToggleButton(
-                                    checked = prefs.subtitleLang == null,
-                                    onCheckedChange = {
-                                        if (it) {
-                                            onUpdatePreferences(
-                                                UpdatePreferencesRequest(subtitleLang = null, updateSubtitleLang = true)
-                                            )
-                                        }
-                                    },
-                                    shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
-                                ) {
-                                    Text("Désactivés", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
+                        icon = WaveIcons.Subtitles,
+                        iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        title = "Sous-titres par défaut",
+                        selectedLabel = if (prefs.subtitleLang == "fra") "Français" else "Désactivés",
+                        options = subtitleOptions,
+                        selectedValue = prefs.subtitleLang,
+                        onSelect = { lang ->
+                            onUpdatePreferences(
+                                UpdatePreferencesRequest(subtitleLang = lang, updateSubtitleLang = true)
+                            )
                         }
-                    }
+                    )
 
                     SettingsSwitchItem(
                         shape = MiddleGroupShape,
@@ -675,10 +574,7 @@ private fun SignedInSettingsContent(
                         iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                         title = "Sessions actives",
                         subtitle = sessionSubtitle,
-                        onClick = {
-                            onRefreshSessions()
-                            showSessionsSheet = true
-                        }
+                        onClick = onOpenSessions
                     )
                 }
             }
@@ -730,94 +626,6 @@ private fun SignedInSettingsContent(
             modifier = Modifier.fillMaxSize()
         ) {
             settingsList()
-        }
-    }
-
-    // --- Active Sessions Sheet / Dialog (Scrollable LazyColumn so last item is never squished) ---
-    if (showSessionsSheet) {
-        val sessionsBody: @Composable () -> Unit = {
-            if (isLoadingSessions && sessions.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ContainedLoadingIndicator()
-                }
-            } else if (sessions.isEmpty()) {
-                Text(
-                    text = "Aucune session trouvée.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 12.dp)
-                ) {
-                    items(sessions, key = { it.id }) { session ->
-                        SessionRow(
-                            session = session,
-                            isCurrent = session.id == user.sessionId,
-                            onRevoke = { onRevokeSession(session.id) }
-                        )
-                    }
-                }
-            }
-        }
-
-        if (isTv) {
-            AlertDialog(
-                onDismissRequest = { showSessionsSheet = false },
-                title = { Text("Sessions actives") },
-                text = { sessionsBody() },
-                confirmButton = {
-                    TextButton(
-                        onClick = { showSessionsSheet = false },
-                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                    ) {
-                        Text("Fermer")
-                    }
-                }
-            )
-        } else {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ModalBottomSheet(
-                onDismissRequest = { showSessionsSheet = false },
-                sheetState = sheetState,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Sessions actives (${sessions.size})",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        IconButton(onClick = onRefreshSessions) {
-                            WaveIcon(WaveIcons.Refresh, contentDescription = "Actualiser")
-                        }
-                    }
-                    sessionsBody()
-                }
-            }
         }
     }
 
@@ -1170,90 +978,110 @@ private fun SettingsActionItem(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SessionRow(
-    session: UserSession,
-    isCurrent: Boolean,
-    onRevoke: () -> Unit
+private fun <T> SettingsDropdownItem(
+    shape: Shape,
+    @DrawableRes icon: Int,
+    iconContainer: Color,
+    iconTint: Color,
+    title: String,
+    selectedLabel: String,
+    options: List<Pair<T, String>>,
+    selectedValue: T,
+    onSelect: (T) -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = if (isCurrent) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
+    var expanded by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "settingsDropdownChevron"
+    )
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .tvClickable(shape = shape, focusedScale = 1.01f) { expanded = true }
         ) {
-            WaveIcon(
-                icon = if (session.os?.contains("Android", ignoreCase = true) == true) {
-                    WaveIcons.PhoneAndroid
-                } else {
-                    WaveIcons.Devices
-                },
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                SettingsIconBadge(
+                    icon = icon,
+                    containerColor = iconContainer,
+                    iconTint = iconTint
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = session.deviceLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    if (isCurrent) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = CircleShape
-                        ) {
-                            Text(
-                                text = "Actuel",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    Text(
+                        text = selectedLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                WaveIcon(
+                    icon = WaveIcons.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { rotationZ = chevronRotation }
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(18.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            options.forEach { (value, label) ->
+                val isSelected = value == selectedValue
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = label,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            WaveIcon(
+                                icon = WaveIcons.Check,
+                                contentDescription = "Sélectionné",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        expanded = false
+                        if (!isSelected) onSelect(value)
                     }
-                }
-                val details = listOfNotNull(
-                    session.locationLabel,
-                    session.lastUsedTimestamp?.let { DateFormatters.formatRelativeAge(it) }
-                ).joinToString(" • ")
-                if (details.isNotBlank()) {
-                    Text(
-                        text = details,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (!isCurrent) {
-                IconButton(onClick = onRevoke) {
-                    WaveIcon(
-                        icon = WaveIcons.Delete,
-                        contentDescription = "Révoquer la session",
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                }
+                )
             }
         }
     }
