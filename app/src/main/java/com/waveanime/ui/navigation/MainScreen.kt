@@ -296,95 +296,90 @@ private fun ExpressiveFloatingBottomNavigation(
     onSearchClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    HorizontalFloatingToolbar(
+        expanded = true,
+        floatingActionButton = {
+            FloatingToolbarDefaults.VibrantFloatingActionButton(
+                onClick = onSearchClick
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = "Rechercher"
+                )
+            }
+        },
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+            toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
     ) {
-        HorizontalFloatingToolbar(
-            expanded = true,
-            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-        ) {
-            NavItem.entries.forEach { item ->
-                val isSelected = selectedTab == item
-                val containerColor by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        Color.Transparent
-                    },
-                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                    label = "floatingNavBg"
-                )
-                val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                    label = "floatingNavContent"
-                )
+        NavItem.entries.forEach { item ->
+            val isSelected = selectedTab == item
+            val containerColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    Color.Transparent
+                },
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "floatingNavBg"
+            )
+            val contentColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "floatingNavContent"
+            )
 
-                Surface(
-                    color = containerColor,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .height(44.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(),
-                            onClick = { onSelectTab(item) }
-                        )
+            Surface(
+                color = containerColor,
+                shape = CircleShape,
+                modifier = Modifier
+                    .height(44.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(),
+                        onClick = { onSelectTab(item) }
+                    )
+            ) {
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = if (isSelected) 14.dp else 11.dp
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(
-                            horizontal = if (isSelected) 14.dp else 11.dp
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Icon(
+                        imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                        contentDescription = item.title,
+                        tint = contentColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    AnimatedVisibility(
+                        visible = isSelected,
+                        enter = expandHorizontally(
+                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+                        ) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                        exit = shrinkHorizontally(
+                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+                        ) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
                     ) {
-                        Icon(
-                            imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                            contentDescription = item.title,
-                            tint = contentColor,
-                            modifier = Modifier.size(22.dp)
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        AnimatedVisibility(
-                            visible = isSelected,
-                            enter = expandHorizontally(
-                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                            ) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-                            exit = shrinkHorizontally(
-                                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                            ) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
-                        ) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = contentColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
                 }
             }
-        }
-
-        // Detached expressive Search FAB paired with the Floating Toolbar
-        FloatingToolbarDefaults.VibrantFloatingActionButton(
-            onClick = onSearchClick
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = "Rechercher"
-            )
         }
     }
 }
