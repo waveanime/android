@@ -2,7 +2,6 @@ package com.waveanime.ui.screens.home
 
 import android.content.Intent
 import android.view.KeyEvent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -396,8 +395,9 @@ fun HeroCarousel(
             }
         }
 
-        // Borderless MD3E animated page progress pills with smooth spring width morphing
+        // Borderless MD3E animated page progress pills with uniform background color & smooth spring morph
         if (heroes.size > 1) {
+            val pillTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -408,15 +408,6 @@ fun HeroCarousel(
                         targetValue = if (isSelected) 44.dp else 10.dp,
                         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
                         label = "heroPillWidth_$index"
-                    )
-                    val trackColor by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        },
-                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                        label = "heroPillTrack_$index"
                     )
                     val fillAlpha by animateFloatAsState(
                         targetValue = if (isSelected) 1f else 0f,
@@ -429,7 +420,7 @@ fun HeroCarousel(
                             .height(8.dp)
                             .width(pillWidth)
                             .clip(CircleShape)
-                            .background(trackColor)
+                            .background(pillTrackColor)
                             .clickable {
                                 if (!isSelected) {
                                     coroutineScope.launch { carouselState.animateScrollToItem(index) }

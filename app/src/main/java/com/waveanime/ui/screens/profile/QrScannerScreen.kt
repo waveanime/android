@@ -207,7 +207,7 @@ fun QrScannerScreen(
             // Permission denied or camera unavailable fallback
             Surface(
                 shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)

@@ -391,6 +391,7 @@ fun MainScreen(
             val hazeState = rememberHazeState()
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
                     if (selectedTab != NavItem.HOME) {
@@ -403,7 +404,7 @@ fun MainScreen(
                                 )
                             },
                             colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surface
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
                             )
                         )
                     }
@@ -456,7 +457,7 @@ fun MainScreen(
         // Underlying previous overlay (visible live during predictive back when stack depth >= 2)
         if (previousOverlay != null && backProgress > 0f) {
             Surface(
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 modifier = Modifier.fillMaxSize()
             ) {
                 RenderOverlay(previousOverlay)
@@ -475,7 +476,7 @@ fun MainScreen(
             val overlayScale = 1f - (backProgress * 0.10f)
             val cornerDp = (backProgress * 28f).dp
             Surface(
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 shape = RoundedCornerShape(cornerDp),
                 shadowElevation = if (backProgress > 0f) 14.dp else 0.dp,
                 modifier = Modifier
@@ -751,6 +752,7 @@ private fun SearchScaffold(
     onAnimeSelect: (String) -> Unit
 ) {
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         topBar = {
             Box(
                 modifier = Modifier
@@ -929,7 +931,7 @@ private fun SearchScaffold(
 private fun SearchResultRow(anime: SearchAnimeItem, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         shape = shape,
         modifier = Modifier
             .fillMaxWidth()
@@ -1011,7 +1013,7 @@ private fun ComingSoonScreen(
     ) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.widthIn(max = 380.dp)
         ) {
             Column(

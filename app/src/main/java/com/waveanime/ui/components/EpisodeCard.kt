@@ -153,7 +153,7 @@ fun EpisodeCard(
     Card(
         shape = cardShape,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         ),
         modifier = modifier.tvCombinedClickable(
             shape = cardShape,
@@ -438,7 +438,7 @@ fun EpisodeCard(
             ModalBottomSheet(
                 onDismissRequest = { showContextMenu = false },
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Column(
                     modifier = Modifier
