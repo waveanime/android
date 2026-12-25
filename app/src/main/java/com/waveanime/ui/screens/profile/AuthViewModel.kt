@@ -58,6 +58,9 @@ class AuthViewModel : ViewModel() {
     private val _isLoadingSessions = MutableStateFlow(false)
     val isLoadingSessions = _isLoadingSessions.asStateFlow()
 
+    private val _isRefreshingProfile = MutableStateFlow(false)
+    val isRefreshingProfile = _isRefreshingProfile.asStateFlow()
+
     private val _remoteApproveState = MutableStateFlow<RemoteApproveState>(RemoteApproveState.Idle)
     val remoteApproveState = _remoteApproveState.asStateFlow()
 
@@ -112,6 +115,25 @@ class AuthViewModel : ViewModel() {
                 if (_uiState.value !is AuthUiState.SignedIn) {
                     _uiState.value = AuthUiState.SignedOut
                 }
+            }
+        }
+    }
+
+    fun refreshProfile() {
+        val token = SessionStore.getToken()
+        if (token.isNullOrBlank()) return
+        viewModelScope.launch {
+            _isRefreshingProfile.value = true
+            try {
+                val user = ApiClient.getMe()
+                _uiState.value = AuthUiState.SignedIn(user)
+                loadSessions()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _errorMessage.value = ApiClient.toUserMessage(e)
+            } finally {
+                _isRefreshingProfile.value = false
             }
         }
     }
@@ -205,6 +227,10 @@ class AuthViewModel : ViewModel() {
 
     fun resetRemoteApproveState() {
         _remoteApproveState.value = RemoteApproveState.Idle
+    }
+
+    fun reportRemoteApproveError(message: String) {
+        _remoteApproveState.value = RemoteApproveState.Error(message)
     }
 
     fun completeDiscordOAuth(code: String) {

@@ -1,17 +1,26 @@
 package com.waveanime.ui.screens.profile
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -28,16 +38,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.waveanime.BuildConfig
 import com.waveanime.data.model.UpdatePreferencesRequest
 import com.waveanime.data.model.UserPreferences
 import com.waveanime.data.model.UserProfile
 import com.waveanime.data.model.UserSession
+import com.waveanime.data.model.extractRemoteActivationCode
 import com.waveanime.data.util.DateFormatters
 import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
+
+private const val REPO_GITHUB_URL = "https://github.com/waveanime/android"
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -48,6 +64,7 @@ fun ProfileScreen(
 ) {
     val state by authViewModel.uiState.collectAsState()
     val isAuthenticating by authViewModel.isAuthenticating.collectAsState()
+    val isRefreshingProfile by authViewModel.isRefreshingProfile.collectAsState()
     val errorMessage by authViewModel.errorMessage.collectAsState()
     val remoteState by authViewModel.remoteLoginState.collectAsState()
     val sessions by authViewModel.sessions.collectAsState()
@@ -96,18 +113,20 @@ fun ProfileScreen(
                     user = s.user,
                     sessions = sessions,
                     isLoadingSessions = isLoadingSessions,
+                    isRefreshing = isRefreshingProfile,
                     remoteApproveState = remoteApproveState,
                     isTv = isTv,
                     isBusy = isAuthenticating,
                     errorMessage = errorMessage,
                     onUpdatePreferences = { authViewModel.updatePreferences(it) },
-                    onRefreshProfile = { authViewModel.loadCurrentUser() },
+                    onRefreshProfile = { authViewModel.refreshProfile() },
                     onRefreshSessions = { authViewModel.loadSessions() },
                     onRevokeSession = { authViewModel.revokeSession(it) },
                     onClaimRemoteCode = { authViewModel.claimRemoteCode(it) },
                     onApproveRemoteCode = { authViewModel.approveRemoteCode(it) },
                     onCancelRemoteCode = { authViewModel.cancelRemoteCode(it) },
                     onResetRemoteApprove = { authViewModel.resetRemoteApproveState() },
+                    onReportRemoteApproveError = { authViewModel.reportRemoteApproveError(it) },
                     onLogout = { authViewModel.logout() }
                 )
             }
@@ -301,7 +320,7 @@ private fun RemoteLoginBlock(
                     )
                 }
                 Text(
-                    text = "Ouvre WaveAnime sur ton téléphone (Paramètres → Connecter un appareil) ou sur waveanime.fr et saisis ce code.",
+                    text = "Ouvre WaveAnime sur ton téléphone (Toi → Connecter un appareil) ou waveanime.fr/activate et saisis ce code.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -372,6 +391,7 @@ private fun SignedInSettingsContent(
     user: UserProfile,
     sessions: List<UserSession>,
     isLoadingSessions: Boolean,
+    isRefreshing: Boolean,
     remoteApproveState: RemoteApproveState,
     isTv: Boolean,
     isBusy: Boolean,
@@ -384,358 +404,357 @@ private fun SignedInSettingsContent(
     onApproveRemoteCode: (String) -> Unit,
     onCancelRemoteCode: (String?) -> Unit,
     onResetRemoteApprove: () -> Unit,
+    onReportRemoteApproveError: (String) -> Unit,
     onLogout: () -> Unit
 ) {
+    val context = LocalContext.current
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showSessionsSheet by remember { mutableStateOf(false) }
     var showPairDeviceDialog by remember { mutableStateOf(false) }
 
     val prefs = user.preferences ?: UserPreferences()
+    val refreshState = rememberPullToRefreshState()
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 8.dp,
-            bottom = if (isTv) 32.dp else 116.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        // 1. Expressive Profile Hero Card (with Discord banner when available)
-        item(key = "profile_hero") {
-            ProfileHeroCard(user = user)
-        }
+    val settingsList: @Composable () -> Unit = {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = if (isTv) 32.dp else 116.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            // 1. Expressive Profile Hero Card (with animated Discord banner & avatar)
+            item(key = "profile_hero") {
+                ProfileHeroCard(user = user)
+            }
 
-        if (!errorMessage.isNullOrBlank()) {
-            item(key = "error") {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            if (!errorMessage.isNullOrBlank()) {
+                item(key = "error") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Text(
-                            text = errorMessage,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = errorMessage,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // 2. Lecture & Préférences (Audio, Subtitles, Auto-Skip)
-        item(key = "playback_section") {
-            SettingsSection(title = "Lecture") {
-                // Audio language selector
-                Surface(
-                    shape = TopGroupShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+            // 2. Lecture (Audio, Subtitles, Auto-Skip)
+            item(key = "playback_section") {
+                SettingsSection(title = "Lecture") {
+                    Surface(
+                        shape = TopGroupShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            SettingsIconBadge(
-                                icon = Icons.Rounded.RecordVoiceOver,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                SettingsIconBadge(
+                                    icon = Icons.Rounded.RecordVoiceOver,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Langue audio par défaut",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = audioLangLabel(prefs.audioLang),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            val audioOptions = listOf(
+                                "jpn" to "Japonais",
+                                "fra" to "Français",
+                                "kor" to "Coréen",
+                                "zho" to "Chinois"
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Langue audio par défaut",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = audioLangLabel(prefs.audioLang),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                            ) {
+                                audioOptions.forEachIndexed { index, (code, label) ->
+                                    val shapes = when (index) {
+                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                        audioOptions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                    }
+                                    FilledTonalToggleButton(
+                                        checked = prefs.audioLang == code,
+                                        onCheckedChange = {
+                                            if (it) onUpdatePreferences(UpdatePreferencesRequest(audioLang = code))
+                                        },
+                                        shapes = shapes,
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                             }
                         }
+                    }
 
-                        val audioOptions = listOf(
-                            "jpn" to "Japonais",
-                            "fra" to "Français",
-                            "kor" to "Coréen",
-                            "zho" to "Chinois"
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                    Surface(
+                        shape = MiddleGroupShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            audioOptions.forEachIndexed { index, (code, label) ->
-                                val shapes = when (index) {
-                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                    audioOptions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                SettingsIconBadge(
+                                    icon = Icons.Rounded.Subtitles,
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Sous-titres par défaut",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = if (prefs.subtitleLang == "fra") "Français" else "Désactivés",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                            ) {
                                 FilledTonalToggleButton(
-                                    checked = prefs.audioLang == code,
+                                    checked = prefs.subtitleLang == "fra",
                                     onCheckedChange = {
-                                        if (it) onUpdatePreferences(UpdatePreferencesRequest(audioLang = code))
+                                        if (it) {
+                                            onUpdatePreferences(
+                                                UpdatePreferencesRequest(subtitleLang = "fra", updateSubtitleLang = true)
+                                            )
+                                        }
                                     },
-                                    shapes = shapes,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                                    shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
                                     modifier = Modifier
                                         .weight(1f)
                                         .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
                                 ) {
-                                    Text(
-                                        text = label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Text("Français", style = MaterialTheme.typography.labelMedium)
+                                }
+                                FilledTonalToggleButton(
+                                    checked = prefs.subtitleLang == null,
+                                    onCheckedChange = {
+                                        if (it) {
+                                            onUpdatePreferences(
+                                                UpdatePreferencesRequest(subtitleLang = null, updateSubtitleLang = true)
+                                            )
+                                        }
+                                    },
+                                    shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
+                                ) {
+                                    Text("Désactivés", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
                     }
+
+                    SettingsSwitchItem(
+                        shape = MiddleGroupShape,
+                        icon = Icons.Rounded.History,
+                        title = "Passer le récapitulatif",
+                        subtitle = "Saute automatiquement le résumé au début",
+                        checked = prefs.skipPrev,
+                        onCheckedChange = { onUpdatePreferences(UpdatePreferencesRequest(skipPrev = it)) }
+                    )
+
+                    SettingsSwitchItem(
+                        shape = MiddleGroupShape,
+                        icon = Icons.Rounded.SkipNext,
+                        title = "Passer l'intro (OP)",
+                        subtitle = "Saute automatiquement le générique de début",
+                        checked = prefs.skipOp,
+                        onCheckedChange = { onUpdatePreferences(UpdatePreferencesRequest(skipOp = it)) }
+                    )
+
+                    SettingsSwitchItem(
+                        shape = BottomGroupShape,
+                        icon = Icons.Rounded.FastForward,
+                        title = "Passer l'outro (ED)",
+                        subtitle = "Saute automatiquement le générique de fin",
+                        checked = prefs.skipEd,
+                        onCheckedChange = { onUpdatePreferences(UpdatePreferencesRequest(skipEd = it)) }
+                    )
                 }
-
-                // Subtitles default selector
-                Surface(
-                    shape = MiddleGroupShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            SettingsIconBadge(
-                                icon = Icons.Rounded.Subtitles,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                iconTint = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Sous-titres par défaut",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = if (prefs.subtitleLang == "fra") "Français" else "Désactivés",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-                        ) {
-                            FilledTonalToggleButton(
-                                checked = prefs.subtitleLang == "fra",
-                                onCheckedChange = {
-                                    if (it) {
-                                        onUpdatePreferences(
-                                            UpdatePreferencesRequest(subtitleLang = "fra", updateSubtitleLang = true)
-                                        )
-                                    }
-                                },
-                                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
-                            ) {
-                                Text("Français", style = MaterialTheme.typography.labelMedium)
-                            }
-                            FilledTonalToggleButton(
-                                checked = prefs.subtitleLang == null,
-                                onCheckedChange = {
-                                    if (it) {
-                                        onUpdatePreferences(
-                                            UpdatePreferencesRequest(subtitleLang = null, updateSubtitleLang = true)
-                                        )
-                                    }
-                                },
-                                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
-                            ) {
-                                Text("Désactivés", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    }
-                }
-
-                SettingsSwitchItem(
-                    shape = MiddleGroupShape,
-                    icon = Icons.Rounded.History,
-                    title = "Passer le récapitulatif",
-                    subtitle = "Saute automatiquement le résumé au début",
-                    checked = prefs.skipPrev,
-                    onCheckedChange = { onUpdatePreferences(UpdatePreferencesRequest(skipPrev = it)) }
-                )
-
-                SettingsSwitchItem(
-                    shape = MiddleGroupShape,
-                    icon = Icons.Rounded.SkipNext,
-                    title = "Passer l'intro (OP)",
-                    subtitle = "Saute automatiquement le générique de début",
-                    checked = prefs.skipOp,
-                    onCheckedChange = { onUpdatePreferences(UpdatePreferencesRequest(skipOp = it)) }
-                )
-
-                SettingsSwitchItem(
-                    shape = BottomGroupShape,
-                    icon = Icons.Rounded.FastForward,
-                    title = "Passer l'outro (ED)",
-                    subtitle = "Saute automatiquement le générique de fin",
-                    checked = prefs.skipEd,
-                    onCheckedChange = { onUpdatePreferences(UpdatePreferencesRequest(skipEd = it)) }
-                )
             }
-        }
 
-        // 3. Appareils & Sessions
-        item(key = "devices_section") {
-            SettingsSection(title = "Appareils et sessions") {
-                if (!isTv) {
+            // 3. Appareils & Sessions
+            item(key = "devices_section") {
+                SettingsSection(title = "Appareils et sessions") {
+                    if (!isTv) {
+                        SettingsActionItem(
+                            shape = TopGroupShape,
+                            icon = Icons.Rounded.QrCodeScanner,
+                            iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            title = "Connecter un appareil",
+                            subtitle = "Scanne un QR code ou saisis le code à 6 chiffres",
+                            onClick = {
+                                onResetRemoteApprove()
+                                showPairDeviceDialog = true
+                            }
+                        )
+                    }
+
+                    val sessionSubtitle = when {
+                        isLoadingSessions && sessions.isEmpty() -> "Chargement des sessions..."
+                        sessions.isEmpty() -> "Gérer les appareils connectés"
+                        sessions.size == 1 -> "1 appareil connecté"
+                        else -> "${sessions.size} appareils connectés"
+                    }
+
                     SettingsActionItem(
-                        shape = TopGroupShape,
-                        icon = Icons.Rounded.Tv,
-                        iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
-                        title = "Connecter un appareil",
-                        subtitle = "Saisis le code à 6 chiffres affiché sur ta TV ou un autre écran",
+                        shape = if (isTv) SingleGroupShape else BottomGroupShape,
+                        icon = Icons.Rounded.Devices,
+                        iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        title = "Sessions actives",
+                        subtitle = sessionSubtitle,
                         onClick = {
-                            onResetRemoteApprove()
-                            showPairDeviceDialog = true
+                            onRefreshSessions()
+                            showSessionsSheet = true
                         }
                     )
                 }
+            }
 
-                val sessionSubtitle = when {
-                    isLoadingSessions && sessions.isEmpty() -> "Chargement des sessions..."
-                    sessions.isEmpty() -> "Gérer les appareils connectés"
-                    sessions.size == 1 -> "1 appareil connecté"
-                    else -> "${sessions.size} appareils connectés"
+            // 4. À propos & Compte
+            item(key = "about_and_account") {
+                SettingsSection(title = "À propos") {
+                    SettingsActionItem(
+                        shape = TopGroupShape,
+                        icon = Icons.Rounded.Code,
+                        iconContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = "WaveAnime v${BuildConfig.VERSION_NAME}",
+                        subtitle = "Voir le code source sur GitHub",
+                        trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        onClick = { openExternalUrl(context, REPO_GITHUB_URL) }
+                    )
+
+                    SettingsActionItem(
+                        shape = BottomGroupShape,
+                        icon = Icons.AutoMirrored.Rounded.Logout,
+                        iconContainer = MaterialTheme.colorScheme.errorContainer,
+                        iconTint = MaterialTheme.colorScheme.onErrorContainer,
+                        title = "Se déconnecter",
+                        subtitle = "Fermer la session sur cet appareil",
+                        titleColor = MaterialTheme.colorScheme.error,
+                        enabled = !isBusy,
+                        onClick = { showLogoutDialog = true }
+                    )
                 }
-
-                SettingsActionItem(
-                    shape = if (isTv) SingleGroupShape else BottomGroupShape,
-                    icon = Icons.Rounded.Devices,
-                    iconContainer = MaterialTheme.colorScheme.secondaryContainer,
-                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    title = "Sessions actives",
-                    subtitle = sessionSubtitle,
-                    onClick = {
-                        onRefreshSessions()
-                        showSessionsSheet = true
-                    }
-                )
-            }
-        }
-
-        // 4. Application
-        item(key = "app_section") {
-            SettingsSection(title = "Application") {
-                SettingsActionItem(
-                    shape = TopGroupShape,
-                    icon = Icons.Rounded.Palette,
-                    iconContainer = MaterialTheme.colorScheme.primaryContainer,
-                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    title = "Apparence",
-                    subtitle = "Material You (couleurs dynamiques du système)",
-                    showChevron = false,
-                    onClick = null
-                )
-
-                SettingsActionItem(
-                    shape = BottomGroupShape,
-                    icon = Icons.Rounded.Info,
-                    iconContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    title = "Version de l'application",
-                    subtitle = "WaveAnime Android v${BuildConfig.VERSION_NAME}",
-                    showChevron = false,
-                    onClick = null
-                )
-            }
-        }
-
-        // 5. Compte
-        item(key = "account_section") {
-            SettingsSection(title = "Compte") {
-                SettingsActionItem(
-                    shape = TopGroupShape,
-                    icon = Icons.Rounded.Refresh,
-                    iconContainer = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    iconTint = MaterialTheme.colorScheme.onSurface,
-                    title = "Actualiser le profil",
-                    subtitle = "Synchroniser ton avatar et tes préférences",
-                    onClick = onRefreshProfile
-                )
-
-                SettingsActionItem(
-                    shape = BottomGroupShape,
-                    icon = Icons.AutoMirrored.Rounded.Logout,
-                    iconContainer = MaterialTheme.colorScheme.errorContainer,
-                    iconTint = MaterialTheme.colorScheme.onErrorContainer,
-                    title = "Se déconnecter",
-                    subtitle = "Fermer la session sur cet appareil",
-                    titleColor = MaterialTheme.colorScheme.error,
-                    enabled = !isBusy,
-                    onClick = { showLogoutDialog = true }
-                )
             }
         }
     }
 
-    // --- Active Sessions Sheet / Dialog ---
+    if (isTv) {
+        settingsList()
+    } else {
+        PullToRefreshBox(
+            state = refreshState,
+            isRefreshing = isRefreshing,
+            onRefresh = onRefreshProfile,
+            indicator = {
+                PullToRefreshDefaults.LoadingIndicator(
+                    state = refreshState,
+                    isRefreshing = isRefreshing,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            settingsList()
+        }
+    }
+
+    // --- Active Sessions Sheet / Dialog (Scrollable LazyColumn so last item is never squished) ---
     if (showSessionsSheet) {
         val sessionsBody: @Composable () -> Unit = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (isLoadingSessions && sessions.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ContainedLoadingIndicator()
-                    }
-                } else if (sessions.isEmpty()) {
-                    Text(
-                        text = "Aucune session trouvée.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-                } else {
-                    sessions.forEach { session ->
-                        val isCurrent = session.id == user.sessionId
+            if (isLoadingSessions && sessions.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ContainedLoadingIndicator()
+                }
+            } else if (sessions.isEmpty()) {
+                Text(
+                    text = "Aucune session trouvée.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp)
+                ) {
+                    items(sessions, key = { it.id }) { session ->
                         SessionRow(
                             session = session,
-                            isCurrent = isCurrent,
+                            isCurrent = session.id == user.sessionId,
                             onRevoke = { onRevokeSession(session.id) }
                         )
                     }
@@ -758,8 +777,10 @@ private fun SignedInSettingsContent(
                 }
             )
         } else {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet(
                 onDismissRequest = { showSessionsSheet = false },
+                sheetState = sheetState,
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
@@ -768,7 +789,7 @@ private fun SignedInSettingsContent(
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp)
-                        .padding(bottom = 24.dp),
+                        .padding(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Row(
@@ -777,7 +798,7 @@ private fun SignedInSettingsContent(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Sessions actives",
+                            text = "Sessions actives (${sessions.size})",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -791,10 +812,17 @@ private fun SignedInSettingsContent(
         }
     }
 
-    // --- Pair Remote Device Dialog (approve 6-digit TV code from mobile) ---
+    // --- Pair Remote Device Dialog (QR Code Scanner primary + Manual 6-digit fallback) ---
     if (showPairDeviceDialog) {
         PairRemoteDeviceDialog(
             state = remoteApproveState,
+            onLaunchQrScan = {
+                launchQrCodeScanner(
+                    context = context,
+                    onCodeScanned = { code -> onClaimRemoteCode(code) },
+                    onError = { msg -> onReportRemoteApproveError(msg) }
+                )
+            },
             onClaim = onClaimRemoteCode,
             onApprove = onApproveRemoteCode,
             onDismiss = { activeCode ->
@@ -848,11 +876,10 @@ private fun ProfileHeroCard(user: UserProfile) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Optional Discord banner or soft tonal header strip
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (hasBanner) 112.dp else 64.dp)
+                    .height(if (hasBanner) 118.dp else 64.dp)
             ) {
                 if (hasBanner) {
                     WaveAsyncImage(
@@ -895,7 +922,7 @@ private fun ProfileHeroCard(user: UserProfile) {
                     .padding(
                         start = 18.dp,
                         end = 18.dp,
-                        top = if (hasBanner) 76.dp else 28.dp,
+                        top = if (hasBanner) 80.dp else 28.dp,
                         bottom = 18.dp
                     ),
                 verticalAlignment = Alignment.Bottom,
@@ -1086,7 +1113,7 @@ private fun SettingsActionItem(
     title: String,
     subtitle: String,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
-    showChevron: Boolean = true,
+    trailingIcon: ImageVector? = Icons.Rounded.ChevronRight,
     enabled: Boolean = true,
     onClick: (() -> Unit)?
 ) {
@@ -1131,11 +1158,12 @@ private fun SettingsActionItem(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (showChevron && onClick != null) {
+            if (trailingIcon != null && onClick != null) {
                 Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
+                    imageVector = trailingIcon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -1187,7 +1215,8 @@ private fun SessionRow(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isCurrent) {
                         Surface(
@@ -1211,7 +1240,9 @@ private fun SessionRow(
                     Text(
                         text = details,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1232,16 +1263,18 @@ private fun SessionRow(
 @Composable
 private fun PairRemoteDeviceDialog(
     state: RemoteApproveState,
+    onLaunchQrScan: () -> Unit,
     onClaim: (String) -> Unit,
     onApprove: (String) -> Unit,
     onDismiss: (String?) -> Unit
 ) {
     var codeInput by remember { mutableStateOf("") }
+    var showManualInput by remember { mutableStateOf(false) }
     val activeClaimedCode = (state as? RemoteApproveState.ReadyToApprove)?.code
 
     AlertDialog(
         onDismissRequest = { onDismiss(activeClaimedCode) },
-        icon = { Icon(Icons.Rounded.Tv, contentDescription = null) },
+        icon = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null) },
         title = { Text("Connecter un appareil") },
         text = {
             Column(
@@ -1252,32 +1285,67 @@ private fun PairRemoteDeviceDialog(
                 when (state) {
                     is RemoteApproveState.Idle, is RemoteApproveState.Error -> {
                         Text(
-                            text = "Entre le code à 6 chiffres affiché sur l'écran à connecter.",
+                            text = "Scanne le QR code affiché sur l'écran à connecter ou saisis le code à 6 chiffres manuellement.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
-                        OutlinedTextField(
-                            value = codeInput,
-                            onValueChange = { input ->
-                                codeInput = input.filter { it.isDigit() }.take(6)
-                            },
-                            label = { Text("Code à 6 chiffres") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Number,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = { if (codeInput.length == 6) onClaim(codeInput) }
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+
+                        Button(
+                            onClick = onLaunchQrScan,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCodeScanner,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Scanner un QR code",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        if (!showManualInput) {
+                            TextButton(onClick = { showManualInput = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Keyboard,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Saisir le code manuellement")
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = codeInput,
+                                onValueChange = { input ->
+                                    codeInput = input.filter { it.isDigit() }.take(6)
+                                },
+                                label = { Text("Code à 6 chiffres") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = { if (codeInput.length == 6) onClaim(codeInput) }
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
                         if (state is RemoteApproveState.Error) {
                             Text(
                                 text = state.message,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
@@ -1346,12 +1414,14 @@ private fun PairRemoteDeviceDialog(
         confirmButton = {
             when (state) {
                 is RemoteApproveState.Idle, is RemoteApproveState.Error -> {
-                    Button(
-                        onClick = { onClaim(codeInput) },
-                        enabled = codeInput.length == 6,
-                        shape = CircleShape
-                    ) {
-                        Text("Continuer")
+                    if (showManualInput) {
+                        Button(
+                            onClick = { onClaim(codeInput) },
+                            enabled = codeInput.length == 6,
+                            shape = CircleShape
+                        ) {
+                            Text("Continuer")
+                        }
                     }
                 }
 
@@ -1384,6 +1454,50 @@ private fun PairRemoteDeviceDialog(
             }
         }
     )
+}
+
+private fun launchQrCodeScanner(
+    context: Context,
+    onCodeScanned: (String) -> Unit,
+    onError: (String) -> Unit
+) {
+    val options = GmsBarcodeScannerOptions.Builder()
+        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+        .enableAutoZoom()
+        .build()
+
+    try {
+        GmsBarcodeScanning.getClient(context, options)
+            .startScan()
+            .addOnSuccessListener { barcode ->
+                val extracted = extractRemoteActivationCode(barcode.rawValue)
+                if (extracted != null) {
+                    onCodeScanned(extracted)
+                } else {
+                    onError("QR code invalide. Scanne un QR code WaveAnime (/activate?code=XXXXXX).")
+                }
+            }
+            .addOnFailureListener {
+                onError("Scanner indisponible sur cet appareil. Utilise la saisie manuelle ci-dessous.")
+            }
+    } catch (_: Exception) {
+        onError("Scanner indisponible sur cet appareil. Utilise la saisie manuelle ci-dessous.")
+    }
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    val uri = Uri.parse(url)
+    try {
+        CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .build()
+            .launchUrl(context, uri)
+    } catch (_: Exception) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: Exception) {
+        }
+    }
 }
 
 private fun audioLangLabel(code: String): String = when (code) {

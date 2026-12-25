@@ -9,6 +9,7 @@ import com.waveanime.data.model.ResumeItem
 import com.waveanime.data.model.SerieInfo
 import com.waveanime.data.model.SeriesDetailResponse
 import com.waveanime.data.model.UserProfile
+import com.waveanime.data.model.extractRemoteActivationCode
 import com.waveanime.data.model.formatEpisodeNumber
 import com.waveanime.data.util.DateFormatters
 import com.waveanime.data.util.MediaUrl
@@ -370,5 +371,11 @@ class WaveAnimeUnitTests {
         assertEquals("sess_1", user.sessionId)
         assertEquals(true, user.preferences?.skipEd)
         assertEquals(false, user.preferences?.skipOp)
+
+        assertEquals("123456", extractRemoteActivationCode("https://waveanime.fr/activate?code=123456"))
+        assertEquals("654321", extractRemoteActivationCode("https://waveanime.fr/activate?foo=bar&code=654321&x=1"))
+        assertEquals("987654", extractRemoteActivationCode("987 654"))
+        assertNull(extractRemoteActivationCode("https://example.com/nope"))
+        assertNull(extractRemoteActivationCode("12345"))
     }
 }

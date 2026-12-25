@@ -51,14 +51,16 @@ data class UserProfile(
 
     val avatarUrl: String?
         get() = avatar?.takeIf { it.isNotBlank() }?.let { hash ->
-            val ext = if (hash.startsWith("a_")) "gif" else "png"
+            val ext = if (hash.startsWith("a_")) "gif" else "webp"
             "https://cdn.discordapp.com/avatars/$id/$hash.$ext?size=256"
         }
 
     val bannerUrl: String?
         get() = banner?.takeIf { it.isNotBlank() }?.let { hash ->
-            val ext = if (hash.startsWith("a_")) "gif" else "png"
-            "https://cdn.discordapp.com/banners/$id/$hash.$ext?size=600"
+            val isAnimated = hash.startsWith("a_")
+            val ext = if (isAnimated) "gif" else "webp"
+            val size = if (isAnimated) 480 else 512
+            "https://cdn.discordapp.com/banners/$id/$hash.$ext?size=$size"
         }
 }
 
@@ -129,3 +131,22 @@ data class RemoteClaimMeta(
 data class RemoteClaimResponse(
     val meta: RemoteClaimMeta? = null
 )
+
+private val ACTIVATE_CODE_QUERY_REGEX = Regex("""(?:[?&])code=(\d{6})(?:&|$)""", RegexOption.IGNORE_CASE)
+
+/**
+ * Extracts a 6-digit remote activation code from either a QR code URL
+ * (e.g. "https://waveanime.fr/activate?code=123456") or a plain 6-digit string ("123 456").
+ */
+fun extractRemoteActivationCode(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+
+    ACTIVATE_CODE_QUERY_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.let { return it }
+
+    val digitsOnly = trimmed.filter { it.isDigit() }
+    if (digitsOnly.length == 6 && trimmed.all { it.isDigit() || it.isWhitespace() || it == '-' }) {
+        return digitsOnly
+    }
+    return null
+}

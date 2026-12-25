@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.waveanime.data.auth.AuthCallbackBus
 import com.waveanime.data.auth.SessionStore
+import com.waveanime.ui.components.WaveImageLoader
 import com.waveanime.ui.navigation.MainScreen
 import com.waveanime.ui.theme.WaveAnimeTheme
 
@@ -14,6 +15,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SessionStore.init(applicationContext)
+        WaveImageLoader.init(applicationContext)
         AuthCallbackBus.handleUri(intent?.data)
         enableEdgeToEdge()
         setContent {
