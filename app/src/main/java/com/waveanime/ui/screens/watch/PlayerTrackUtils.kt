@@ -54,6 +54,40 @@ internal data class CodecOption(
     val codecShortName: String = "—",
 )
 
+internal data class VideoHdrState(
+    val hasHdrAndSdr: Boolean = false,
+    val isHdrActive: Boolean = false,
+    val hdrBadge: String = "HDR",
+    val preferredHdrGroup: TrackGroup? = null,
+    val preferredHdrIndices: List<Int> = emptyList(),
+    val preferredSdrGroup: TrackGroup? = null,
+    val preferredSdrIndices: List<Int> = emptyList()
+)
+
+internal data class ChapterMarker(
+    val startFraction: Float,
+    val endFraction: Float,
+    val type: SkipChapterType
+)
+
+internal fun buildChapterMarkers(episode: EpisodeFullInfo, durationMs: Long): List<ChapterMarker> {
+    if (durationMs <= 0L) return emptyList()
+    val durationSec = durationMs / 1000.0
+    val markers = mutableListOf<ChapterMarker>()
+
+    fun add(start: Double?, end: Double?, type: SkipChapterType) {
+        if (start == null || end == null || end <= start) return
+        val s = (start / durationSec).toFloat().coerceIn(0f, 1f)
+        val e = (end / durationSec).toFloat().coerceIn(s, 1f)
+        if (e > s) markers.add(ChapterMarker(s, e, type))
+    }
+
+    add(episode.prevStart, episode.prevEnd, SkipChapterType.RECAP)
+    add(episode.opStart, episode.opEnd, SkipChapterType.OPENING)
+    add(episode.edStart, episode.edEnd, SkipChapterType.ENDING)
+    return markers.sortedBy { it.startFraction }
+}
+
 internal data class PlayerStatsSnapshot(
     val episodeId: String = "",
     val manifestUrl: String = "",
@@ -71,10 +105,10 @@ internal data class PlayerStatsSnapshot(
     val dashMode: String = "Auto (ABR)"
 )
 
-internal enum class SkipChapterType(val buttonLabel: String) {
-    RECAP("Passer le récap"),
-    OPENING("Passer l'intro"),
-    ENDING("Passer l'outro")
+internal enum class SkipChapterType(val buttonLabel: String, val chapterTitle: String) {
+    RECAP("Passer le récap", "Récapitulatif"),
+    OPENING("Passer l'intro", "Opening"),
+    ENDING("Passer l'outro", "Ending")
 }
 
 internal data class ActiveSkipChapter(
@@ -233,6 +267,58 @@ internal fun parseColorInfoCodec(codec: String?): String {
         return "bt2020 / smpte2084 (HDR10)"
     }
     return "bt709 / bt709"
+}
+
+internal fun isHdrCodec(codec: String?): Boolean {
+    val info = parseColorInfoCodec(codec)
+    return info.contains("HDR10") || info.contains("HLG") || info.contains("Dolby Vision")
+}
+
+internal fun hdrBadgeForCodec(codec: String?): String? {
+    val info = parseColorInfoCodec(codec)
+    return when {
+        info.contains("Dolby Vision") -> "DV"
+        info.contains("HDR10") -> "HDR10"
+        info.contains("HLG") -> "HLG"
+        else -> null
+    }
+}
+
+@OptIn(UnstableApi::class)
+internal fun resolveVideoHdrState(
+    tracks: Tracks,
+    lockedVideoCodecGroup: TrackGroup?
+): VideoHdrState {
+    val videoGroups = tracks.groups.filter { group ->
+        group.type == C.TRACK_TYPE_VIDEO && (0 until group.length).any { group.isTrackSupported(it) }
+    }
+    if (videoGroups.size < 2) return VideoHdrState()
+
+    val activeGroup = resolveActiveVideoGroup(tracks, lockedVideoCodecGroup)
+
+    fun groupPrimaryFormat(group: Tracks.Group) = (0 until group.length)
+        .filter { group.isTrackSupported(it) }
+        .map { group.getTrackFormat(it) }
+        .maxByOrNull { it.height * 10_000L + it.bitrate }
+
+    val hdrGroups = videoGroups.filter { g -> isHdrCodec(groupPrimaryFormat(g)?.codecs) }
+    val sdrGroups = videoGroups.filter { g -> !isHdrCodec(groupPrimaryFormat(g)?.codecs) }
+    if (hdrGroups.isEmpty() || sdrGroups.isEmpty()) return VideoHdrState()
+
+    val bestHdr = hdrGroups.firstOrNull { it == activeGroup } ?: hdrGroups.first()
+    val bestSdr = sdrGroups.firstOrNull { it == activeGroup } ?: sdrGroups.first()
+    val hdrBadge = hdrBadgeForCodec(groupPrimaryFormat(bestHdr)?.codecs) ?: "HDR"
+    val isActiveHdr = activeGroup != null && isHdrCodec(groupPrimaryFormat(activeGroup)?.codecs)
+
+    return VideoHdrState(
+        hasHdrAndSdr = true,
+        isHdrActive = isActiveHdr,
+        hdrBadge = hdrBadge,
+        preferredHdrGroup = bestHdr.mediaTrackGroup,
+        preferredHdrIndices = (0 until bestHdr.length).filter { bestHdr.isTrackSupported(it) },
+        preferredSdrGroup = bestSdr.mediaTrackGroup,
+        preferredSdrIndices = (0 until bestSdr.length).filter { bestSdr.isTrackSupported(it) }
+    )
 }
 
 @OptIn(UnstableApi::class)

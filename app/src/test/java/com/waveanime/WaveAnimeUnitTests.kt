@@ -21,10 +21,13 @@ import com.waveanime.ui.components.formatProgressMinutes
 import com.waveanime.ui.components.toEpisodeCardData
 import com.waveanime.ui.screens.watch.SkipChapterType
 import com.waveanime.ui.screens.watch.activeChapterAt
+import com.waveanime.ui.screens.watch.buildChapterMarkers
 import com.waveanime.ui.screens.watch.formatBitrate
 import com.waveanime.ui.screens.watch.formatMediaTime
 import com.waveanime.ui.screens.watch.formatTrackLabel
 import com.waveanime.ui.screens.watch.getStandardHeight
+import com.waveanime.ui.screens.watch.hdrBadgeForCodec
+import com.waveanime.ui.screens.watch.isHdrCodec
 import com.waveanime.ui.screens.watch.parseColorInfoCodec
 import com.waveanime.ui.screens.watch.qualityBadgeForHeight
 import com.waveanime.ui.screens.watch.resolvePreferredAudioLanguage
@@ -451,5 +454,19 @@ class WaveAnimeUnitTests {
         assertTrue(shouldAutoSkip(SkipChapterType.OPENING, prefsVo))
         assertFalse(shouldAutoSkip(SkipChapterType.ENDING, prefsVo))
         assertTrue(shouldAutoSkip(SkipChapterType.RECAP, prefsVo))
+
+        // HDR detection & chapter timeline markers
+        assertTrue(isHdrCodec("av01.0.08M.10.0.110.09.16.09.0"))
+        assertEquals("HDR10", hdrBadgeForCodec("hvc1.2.4.L153.B0"))
+        assertEquals("DV", hdrBadgeForCodec("dvh1.05.06"))
+        assertFalse(isHdrCodec("avc1.640028"))
+        assertNull(hdrBadgeForCodec("avc1.640028"))
+
+        val markers = buildChapterMarkers(ep, durationMs = 1_500_000L)
+        assertEquals(3, markers.size)
+        assertEquals(SkipChapterType.RECAP, markers[0].type)
+        assertEquals(SkipChapterType.OPENING, markers[1].type)
+        assertEquals(SkipChapterType.ENDING, markers[2].type)
+        assertTrue(markers[1].startFraction > markers[0].endFraction)
     }
 }

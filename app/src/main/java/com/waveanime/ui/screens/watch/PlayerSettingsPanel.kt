@@ -35,15 +35,15 @@ import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
 
-private enum class PlayerSettingsPage(val title: String) {
+internal enum class PlayerSettingsPage(val title: String) {
     ROOT("Paramètres"),
     QUALITY("Qualité"),
     AUDIO("Audio"),
     SUBTITLES("Sous-titres"),
     SPEED("Vitesse de lecture"),
+    DEV("Avancé & Développeur"),
     VIDEO_CODEC("Codec vidéo"),
     AUDIO_CODEC("Codec audio"),
-    DEV("Options développeur"),
     DEV_CODEC("Codec vidéo par défaut"),
     DEV_ABR("Stratégie ABR"),
     DEV_BITRATE("Plafond débit vidéo")
@@ -51,8 +51,10 @@ private enum class PlayerSettingsPage(val title: String) {
 
 @Composable
 internal fun PlayerSettingsSidePanel(
+    initialPage: PlayerSettingsPage = PlayerSettingsPage.ROOT,
     videoTracks: List<TrackOption>,
     activeVideoSummary: String,
+    hdrState: VideoHdrState,
     videoCodecs: List<CodecOption>,
     activeVideoCodecSummary: String,
     audioTracks: List<TrackOption>,
@@ -63,6 +65,7 @@ internal fun PlayerSettingsSidePanel(
     devConfig: PlayerDevConfig,
     isTv: Boolean,
     onSelectVideo: (TrackOption) -> Unit,
+    onToggleHdr: (Boolean) -> Unit,
     onSelectVideoCodec: (CodecOption) -> Unit,
     onSelectAudio: (TrackOption) -> Unit,
     onSelectAudioCodec: (CodecOption) -> Unit,
@@ -75,16 +78,22 @@ internal fun PlayerSettingsSidePanel(
     onCopyDebugInfo: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var currentPage by remember { mutableStateOf(PlayerSettingsPage.ROOT) }
+    var currentPage by remember(initialPage) { mutableStateOf(initialPage) }
     val firstItemFocusRequester = remember { FocusRequester() }
 
-    fun navigateBack() {
+    fun navigateBack(fromSystemBack: Boolean = false) {
+        if (fromSystemBack && currentPage == initialPage) {
+            onDismiss()
+            return
+        }
         currentPage = when (currentPage) {
             PlayerSettingsPage.ROOT -> {
                 onDismiss()
                 return
             }
 
+            PlayerSettingsPage.VIDEO_CODEC,
+            PlayerSettingsPage.AUDIO_CODEC,
             PlayerSettingsPage.DEV_CODEC,
             PlayerSettingsPage.DEV_ABR,
             PlayerSettingsPage.DEV_BITRATE -> PlayerSettingsPage.DEV
@@ -93,7 +102,7 @@ internal fun PlayerSettingsSidePanel(
         }
     }
 
-    BackHandler(onBack = ::navigateBack)
+    BackHandler(onBack = { navigateBack(fromSystemBack = true) })
 
     LaunchedEffect(currentPage, isTv) {
         if (isTv) {
@@ -149,7 +158,7 @@ internal fun PlayerSettingsSidePanel(
                 ) {
                     if (currentPage != PlayerSettingsPage.ROOT) {
                         IconButton(
-                            onClick = ::navigateBack,
+                            onClick = { navigateBack(fromSystemBack = false) },
                             modifier = Modifier.tvFocusOutline(shape = CircleShape)
                         ) {
                             WaveIcon(WaveIcons.ArrowBack, contentDescription = "Retour")
@@ -210,6 +219,47 @@ internal fun PlayerSettingsSidePanel(
                                         onClick = { currentPage = PlayerSettingsPage.QUALITY }
                                     )
                                 }
+                                if (hdrState.hasHdrAndSdr) {
+                                    item(key = "root_hdr") {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .tvClickable(shape = RoundedCornerShape(14.dp)) {
+                                                    onToggleHdr(!hdrState.isHdrActive)
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            WaveIcon(
+                                                icon = WaveIcons.Movie,
+                                                contentDescription = null,
+                                                tint = if (hdrState.isHdrActive) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "HDR (${hdrState.hdrBadge})",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = if (hdrState.isHdrActive) "Flux HDR actif" else "Flux SDR actif",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Switch(
+                                                checked = hdrState.isHdrActive,
+                                                onCheckedChange = onToggleHdr
+                                            )
+                                        }
+                                    }
+                                }
                                 item(key = "root_audio") {
                                     YouTubeMenuRow(
                                         icon = WaveIcons.RecordVoiceOver,
@@ -240,27 +290,11 @@ internal fun PlayerSettingsSidePanel(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                                     )
                                 }
-                                item(key = "root_video_codec") {
-                                    YouTubeMenuRow(
-                                        icon = WaveIcons.Movie,
-                                        title = "Codec vidéo",
-                                        value = activeVideoCodecSummary,
-                                        onClick = { currentPage = PlayerSettingsPage.VIDEO_CODEC }
-                                    )
-                                }
-                                item(key = "root_audio_codec") {
-                                    YouTubeMenuRow(
-                                        icon = WaveIcons.RecordVoiceOver,
-                                        title = "Codec audio",
-                                        value = activeAudioCodecSummary,
-                                        onClick = { currentPage = PlayerSettingsPage.AUDIO_CODEC }
-                                    )
-                                }
                                 item(key = "root_dev") {
                                     YouTubeMenuRow(
                                         icon = WaveIcons.Code,
-                                        title = "Options développeur",
-                                        value = if (devConfig.statsForNerds) "Stats ON" else "DASH & Stats",
+                                        title = "Avancé & Développeur",
+                                        value = if (devConfig.statsForNerds) "Stats ON" else activeVideoCodecSummary,
                                         highlightValue = devConfig.statsForNerds,
                                         onClick = { currentPage = PlayerSettingsPage.DEV }
                                     )
@@ -382,7 +416,7 @@ internal fun PlayerSettingsSidePanel(
                                             modifier = if (idx == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
                                             onClick = {
                                                 onSelectVideoCodec(option)
-                                                currentPage = PlayerSettingsPage.ROOT
+                                                currentPage = PlayerSettingsPage.DEV
                                             }
                                         )
                                     }
@@ -409,7 +443,7 @@ internal fun PlayerSettingsSidePanel(
                                             modifier = if (idx == 0) Modifier.focusRequester(firstItemFocusRequester) else Modifier,
                                             onClick = {
                                                 onSelectAudioCodec(option)
-                                                currentPage = PlayerSettingsPage.ROOT
+                                                currentPage = PlayerSettingsPage.DEV
                                             }
                                         )
                                     }
@@ -417,11 +451,33 @@ internal fun PlayerSettingsSidePanel(
                             }
 
                             PlayerSettingsPage.DEV -> {
+                                item(key = "dev_video_codec") {
+                                    YouTubeMenuRow(
+                                        icon = WaveIcons.Movie,
+                                        title = "Codec vidéo",
+                                        value = activeVideoCodecSummary,
+                                        modifier = Modifier.focusRequester(firstItemFocusRequester),
+                                        onClick = { currentPage = PlayerSettingsPage.VIDEO_CODEC }
+                                    )
+                                }
+                                item(key = "dev_audio_codec") {
+                                    YouTubeMenuRow(
+                                        icon = WaveIcons.RecordVoiceOver,
+                                        title = "Codec audio",
+                                        value = activeAudioCodecSummary,
+                                        onClick = { currentPage = PlayerSettingsPage.AUDIO_CODEC }
+                                    )
+                                }
+                                item(key = "dev_codecs_divider") {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                    )
+                                }
                                 item(key = "dev_stats") {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .focusRequester(firstItemFocusRequester)
                                             .tvClickable(shape = RoundedCornerShape(14.dp)) {
                                                 onToggleStats(!devConfig.statsForNerds)
                                             }
