@@ -19,9 +19,6 @@ import com.waveanime.data.model.UpdatePreferencesRequest
 import com.waveanime.data.model.UserPreferences
 import com.waveanime.data.model.UserProfile
 import com.waveanime.data.model.UserSession
-import com.waveanime.data.theme.AppThemePrefs
-import com.waveanime.data.theme.ThemeMode
-import com.waveanime.data.theme.ThemePalette
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.openExternalUrl
@@ -134,7 +131,6 @@ private fun SignedInSettingsContent(
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     val prefs = user.preferences ?: UserPreferences()
-    val themeConfig by AppThemePrefs.config.collectAsState()
     val refreshState = rememberPullToRefreshState()
     val listState = rememberLazyListState()
 
@@ -254,37 +250,6 @@ private fun SignedInSettingsContent(
                         subtitle = "Saute automatiquement le générique de fin",
                         checked = prefs.skipEd,
                         onCheckedChange = { onUpdatePreferences(UpdatePreferencesRequest(skipEd = it)) }
-                    )
-                }
-            }
-
-            item(key = "appearance_section") {
-                val themeModeOptions = remember { ThemeMode.entries.map { it to it.label } }
-                val paletteOptions = remember { ThemePalette.entries.map { it to it.label } }
-
-                SettingsSection(title = "Apparence") {
-                    SettingsDropdownItem(
-                        shape = TopGroupShape,
-                        icon = WaveIcons.Tune,
-                        iconContainer = MaterialTheme.colorScheme.primaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        title = "Thème",
-                        selectedLabel = themeConfig.mode.label,
-                        options = themeModeOptions,
-                        selectedValue = themeConfig.mode,
-                        onSelect = { AppThemePrefs.setMode(it) }
-                    )
-
-                    SettingsDropdownItem(
-                        shape = BottomGroupShape,
-                        icon = WaveIcons.StarFilled,
-                        iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
-                        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
-                        title = "Couleurs",
-                        selectedLabel = themeConfig.palette.label,
-                        options = paletteOptions,
-                        selectedValue = themeConfig.palette,
-                        onSelect = { AppThemePrefs.setPalette(it) }
                     )
                 }
             }
