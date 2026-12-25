@@ -2,13 +2,11 @@ package com.waveanime.ui.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,6 +30,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -314,69 +313,82 @@ private fun ExpressiveFloatingBottomNavigation(
         ),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
     ) {
-        NavItem.entries.forEach { item ->
-            val isSelected = selectedTab == item
-            val containerColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    Color.Transparent
-                },
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "floatingNavBg"
-            )
-            val contentColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "floatingNavContent"
-            )
+        // Fixed inner width so switching tabs NEVER resizes the pill or shifts the detached FAB.
+        Row(
+            modifier = Modifier.width(256.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NavItem.entries.forEach { item ->
+                val isSelected = selectedTab == item
+                val itemWeight by animateFloatAsState(
+                    targetValue = if (isSelected) 2.2f else 1f,
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    label = "floatingNavWeight"
+                )
+                val labelAlpha by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "floatingNavLabelAlpha"
+                )
+                val containerColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "floatingNavBg"
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "floatingNavContent"
+                )
+                val interactionSource = remember(item) { MutableInteractionSource() }
 
-            Surface(
-                color = containerColor,
-                shape = CircleShape,
-                modifier = Modifier
-                    .height(44.dp)
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(),
-                        onClick = { onSelectTab(item) }
-                    )
-            ) {
-                Row(
-                    modifier = Modifier.padding(
-                        horizontal = if (isSelected) 14.dp else 11.dp
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                        contentDescription = item.title,
-                        tint = contentColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    AnimatedVisibility(
-                        visible = isSelected,
-                        enter = expandHorizontally(
-                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                        ) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-                        exit = shrinkHorizontally(
-                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                        ) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
-                    ) {
-                        Text(
-                            text = item.title,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = contentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                Surface(
+                    color = containerColor,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .weight(itemWeight)
+                        .height(44.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = ripple(),
+                            onClick = { onSelectTab(item) }
                         )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                            contentDescription = item.title,
+                            tint = contentColor,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        if (labelAlpha > 0.05f) {
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = contentColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                modifier = Modifier.graphicsLayer { alpha = labelAlpha }
+                            )
+                        }
                     }
                 }
             }
