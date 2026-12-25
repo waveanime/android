@@ -28,12 +28,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.waveanime.data.model.SearchAnimeItem
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.WaveAsyncImage
+import com.waveanime.ui.components.WaveEmptyState
+import com.waveanime.ui.components.WaveErrorState
 import com.waveanime.ui.theme.RatingStarColor
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
+import com.waveanime.ui.util.tvScrollToTopOnFocus
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -58,7 +61,6 @@ fun CatalogScreen(
     val isTv = rememberIsTv()
     val refreshState = rememberPullToRefreshState()
     val gridState = rememberLazyGridState()
-    val coroutineScope = rememberCoroutineScope()
     var showFilterModal by remember { mutableStateOf(false) }
 
     val activeExtraFiltersCount = (if (selectedOrder != SortOrder.AZ) 1 else 0) +
@@ -69,11 +71,7 @@ fun CatalogScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .onFocusChanged { focus ->
-                    if (isTv && focus.hasFocus && (gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 0)) {
-                        coroutineScope.launch { gridState.animateScrollToItem(0) }
-                    }
-                }
+                .tvScrollToTopOnFocus(gridState)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -156,58 +154,26 @@ fun CatalogScreen(
                 }
 
                 is CatalogUiState.Error -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.size(60.dp)
-                        ) {
-                            WaveIcon(
-                                icon = WaveIcons.WifiOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(14.dp)
-                            )
-                        }
-                        Text(text = state.message, color = MaterialTheme.colorScheme.onSurface)
-                        Button(
-                            onClick = { viewModel.loadSeries() },
-                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                        ) {
-                            Text("Réessayer")
-                        }
-                    }
+                    WaveErrorState(
+                        message = state.message,
+                        onRetry = { viewModel.loadSeries() },
+                        modifier = Modifier.align(Alignment.Center)
+                    )
                 }
 
                 is CatalogUiState.Success -> {
                     if (state.items.isEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = "Aucun anime trouvé avec ces filtres",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (selectedGenre != null || activeExtraFiltersCount > 0) {
-                                FilledTonalButton(
-                                    onClick = { viewModel.resetFilters() },
-                                    modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                                ) {
-                                    Text("Effacer les filtres")
-                                }
-                            }
-                        }
+                        WaveEmptyState(
+                            icon = WaveIcons.Subscriptions,
+                            message = "Aucun anime trouvé avec ces filtres",
+                            actionLabel = if (selectedGenre != null || activeExtraFiltersCount > 0) {
+                                "Effacer les filtres"
+                            } else {
+                                null
+                            },
+                            onAction = { viewModel.resetFilters() },
+                            modifier = Modifier.align(Alignment.Center)
+                        )
                     } else {
                         val grid: @Composable () -> Unit = {
                             LazyVerticalGrid(

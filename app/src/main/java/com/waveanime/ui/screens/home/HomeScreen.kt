@@ -40,12 +40,14 @@ import com.waveanime.data.util.DateFormatters
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.EpisodeCard
 import com.waveanime.ui.components.WaveAsyncImage
+import com.waveanime.ui.components.WaveErrorState
 import com.waveanime.ui.components.toEpisodeCardData
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
+import com.waveanime.ui.util.tvScrollToTopOnFocus
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -104,37 +106,11 @@ fun HomeScreen(
                 }
 
                 is HomeUiState.Error -> {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.size(64.dp)
-                        ) {
-                            WaveIcon(
-                                icon = WaveIcons.WifiOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                        Text(
-                            text = uiState.message,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Button(
-                            onClick = { viewModel.fetchHome() },
-                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                        ) {
-                            Text("Réessayer")
-                        }
-                    }
+                    WaveErrorState(
+                        message = uiState.message,
+                        onRetry = { viewModel.fetchHome() },
+                        modifier = Modifier.align(Alignment.Center)
+                    )
                 }
 
                 is HomeUiState.Success -> {
@@ -210,11 +186,7 @@ private fun HomeContent(
                 HeroCarousel(
                     heroes = data.heroes,
                     onHeroClick = { onAnimeClick(it.id) },
-                    modifier = Modifier.onFocusChanged { focus ->
-                        if (isTv && focus.hasFocus && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
-                            coroutineScope.launch { listState.animateScrollToItem(0) }
-                        }
-                    }
+                    modifier = Modifier.tvScrollToTopOnFocus(listState)
                 )
             }
         }

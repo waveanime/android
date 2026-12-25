@@ -44,6 +44,7 @@ import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.rememberIsTv
+import com.waveanime.ui.util.shareText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -142,12 +143,12 @@ fun HeroCarousel(
 
     fun shareHero(hero: HeroItem) {
         val url = MediaUrl.serieWebUrl(hero.id)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, hero.title)
-            putExtra(Intent.EXTRA_TEXT, "${hero.title}\n$url")
-        }
-        context.startActivity(Intent.createChooser(intent, "Partager l'anime"))
+        shareText(
+            context = context,
+            subject = hero.title,
+            text = "${hero.title}\n$url",
+            chooserTitle = "Partager l'anime"
+        )
     }
 
     val heroFocusRequesters = remember(heroes.size) { List(heroes.size) { FocusRequester() } }
