@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,7 @@ import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
 import com.waveanime.ui.util.tvClickable
+import com.waveanime.ui.util.tvFocusOutline
 
 // --- Material 3 Expressive Segmented Settings Shapes ---
 internal val TopGroupShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
@@ -336,7 +339,7 @@ internal fun SettingsActionItem(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun <T> SettingsDropdownItem(
     shape: Shape,
@@ -351,6 +354,8 @@ internal fun <T> SettingsDropdownItem(
     onSelect: (T) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var anchorWidthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -385,10 +390,10 @@ internal fun <T> SettingsDropdownItem(
                 )
             }
 
-            ExposedDropdownMenuBox(
-                expanded = expanded,
-                onExpandedChange = { expanded = it },
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { anchorWidthPx = it.width }
             ) {
                 val fieldShape = RoundedCornerShape(16.dp)
                 Surface(
@@ -405,8 +410,7 @@ internal fun <T> SettingsDropdownItem(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .tvClickable(shape = fieldShape, focusedScale = 1.01f) { expanded = !expanded }
+                        .tvClickable(shape = fieldShape, focusedScale = 1.01f) { expanded = true }
                 ) {
                     Row(
                         modifier = Modifier
@@ -432,11 +436,16 @@ internal fun <T> SettingsDropdownItem(
                     }
                 }
 
-                ExposedDropdownMenu(
+                DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
                     shape = RoundedCornerShape(20.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = if (anchorWidthPx > 0) {
+                        Modifier.width(with(density) { anchorWidthPx.toDp() })
+                    } else {
+                        Modifier
+                    }
                 ) {
                     options.forEach { (value, label) ->
                         val isSelected = value == selectedValue
@@ -470,6 +479,7 @@ internal fun <T> SettingsDropdownItem(
                                 .fillMaxWidth()
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                 .clip(RoundedCornerShape(14.dp))
+                                .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.01f)
                                 .background(
                                     if (isSelected) {
                                         MaterialTheme.colorScheme.primaryContainer
