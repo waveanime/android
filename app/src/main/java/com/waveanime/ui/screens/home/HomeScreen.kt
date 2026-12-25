@@ -12,9 +12,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -38,11 +39,9 @@ import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.WaveAsyncImage
 import com.waveanime.ui.theme.WaveBlue
 import com.waveanime.ui.theme.WaveCyan
-import com.waveanime.ui.theme.WaveRatingGold
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -127,8 +126,15 @@ fun HomeScreen(
             }
         }
 
-        // Mobile header with adaptive dark scrim on scroll (never overlaps text illegibly)
+        // Mobile header with adaptive scrim & text contrast for both Material You Light and Dark modes
         if (!isTv) {
+            val headerContentColor = lerp(Color.White, MaterialTheme.colorScheme.onSurface, headerAlpha)
+            val searchBgColor = lerp(
+                Color.Black.copy(alpha = 0.45f),
+                MaterialTheme.colorScheme.surfaceContainerHigh,
+                headerAlpha
+            )
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -159,15 +165,15 @@ fun HomeScreen(
                         text = "WaveAnime",
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 20.sp,
-                        color = Color.White
+                        color = headerContentColor
                     )
                 }
 
                 IconButton(
                     onClick = onSearchClick,
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.45f),
-                        contentColor = Color.White
+                        containerColor = searchBgColor,
+                        contentColor = headerContentColor
                     )
                 ) {
                     Icon(Icons.Rounded.Search, contentDescription = "Rechercher")
@@ -383,7 +389,7 @@ private fun ResumeCard(item: ResumeItem, onClick: () -> Unit) {
                     .aspectRatio(16f / 9f)
             ) {
                 WaveAsyncImage(
-                    url = MediaUrl.thumbnail(item.id, item.serieId, item.hasThumbnail == 1),
+                    url = MediaUrl.thumbnail(item.id, item.serieId, item.hasThumbnail),
                     contentDescription = item.serieTitle,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -404,8 +410,9 @@ private fun ResumeCard(item: ResumeItem, onClick: () -> Unit) {
                     )
                 }
 
+                val progressSec = item.progressTime ?: 0.0
                 if (item.duration > 0) {
-                    val remainingMin = ((item.duration - item.progressTime).coerceAtLeast(0.0) / 60.0).toInt()
+                    val remainingMin = ((item.duration - progressSec).coerceAtLeast(0.0) / 60.0).toInt()
                     if (remainingMin > 0) {
                         Surface(
                             color = Color.Black.copy(alpha = 0.72f),
@@ -423,7 +430,7 @@ private fun ResumeCard(item: ResumeItem, onClick: () -> Unit) {
                         }
                     }
 
-                    val progress = (item.progressTime / item.duration).toFloat().coerceIn(0f, 1f)
+                    val progress = (progressSec / item.duration).toFloat().coerceIn(0f, 1f)
                     LinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier
@@ -444,7 +451,7 @@ private fun ResumeCard(item: ResumeItem, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Saison ${item.seasonNumber} • Ép. ${item.number}",
+                    text = "Saison ${item.seasonNumber} • Ép. ${item.formattedNumber}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -470,7 +477,7 @@ private fun ReleasedEpisodeCard(item: ReleasedEpisodeItem, onClick: () -> Unit) 
                     .aspectRatio(16f / 9f)
             ) {
                 WaveAsyncImage(
-                    url = MediaUrl.thumbnail(item.id, item.serieId, item.hasThumbnail == 1),
+                    url = MediaUrl.thumbnail(item.id, item.serieId, item.hasThumbnail),
                     contentDescription = item.serieTitle,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -499,7 +506,7 @@ private fun ReleasedEpisodeCard(item: ReleasedEpisodeItem, onClick: () -> Unit) 
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Saison ${item.seasonNumber} • Épisode ${item.number}",
+                    text = "Saison ${item.seasonNumber} • Épisode ${item.formattedNumber}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -526,7 +533,7 @@ private fun AnimePosterRow(
 @Composable
 private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    val parsedScore = item.score?.toDoubleOrNull()?.takeIf { it > 0.0 }
+    val popularityScore = item.score?.takeIf { it > 0.0 }
 
     Column(
         modifier = Modifier
@@ -549,7 +556,7 @@ private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
                     modifier = Modifier.fillMaxSize()
                 )
 
-                if (parsedScore != null) {
+                if (popularityScore != null) {
                     Surface(
                         color = Color.Black.copy(alpha = 0.72f),
                         shape = RoundedCornerShape(6.dp),
@@ -563,13 +570,13 @@ private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Star,
+                                imageVector = Icons.Rounded.LocalFireDepartment,
                                 contentDescription = null,
-                                tint = WaveRatingGold,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(11.dp)
                             )
                             Text(
-                                text = String.format(Locale.US, "%.1f", parsedScore),
+                                text = "${popularityScore.toInt()}%",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White
                             )

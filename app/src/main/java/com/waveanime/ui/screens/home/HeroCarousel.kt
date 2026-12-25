@@ -13,8 +13,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,12 +32,10 @@ import androidx.compose.ui.unit.dp
 import com.waveanime.data.model.HeroItem
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.WaveAsyncImage
-import com.waveanime.ui.theme.WaveRatingGold
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 private const val AUTO_SCROLL_DURATION_MS = 10_000L
 
@@ -188,20 +186,20 @@ fun HeroCarousel(
                         .padding(start = 20.dp, end = 20.dp, bottom = 36.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Format + Score row
+                    // Format + Popularity + Genres row
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
-                                text = if (hero.format.equals("movie", ignoreCase = true)) "FILM" else "SÉRIE",
+                                text = MediaUrl.formatLabel(hero.format).uppercase(),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
@@ -212,29 +210,29 @@ fun HeroCarousel(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Star,
-                                    contentDescription = "Note",
-                                    tint = WaveRatingGold,
+                                    imageVector = Icons.Rounded.LocalFireDepartment,
+                                    contentDescription = "Popularité",
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = String.format(Locale.US, "%.1f", score),
+                                    text = "${score.toInt()}%",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
 
                         hero.genres.take(3).forEach { genre ->
                             Surface(
-                                color = Color.White.copy(alpha = 0.12f),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
                                     text = genre.name,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.9f),
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
@@ -245,7 +243,7 @@ fun HeroCarousel(
                         text = hero.title,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -307,7 +305,7 @@ fun HeroCarousel(
                                 .height(5.dp)
                                 .width(32.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.25f))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f))
                         ) {
                             Box(
                                 modifier = Modifier
@@ -322,7 +320,7 @@ fun HeroCarousel(
                                 .height(5.dp)
                                 .width(8.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.25f))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f))
                         )
                     }
                 }

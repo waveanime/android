@@ -28,8 +28,14 @@ data class HeroItem(
     val title: String,
     val format: String = "serie",
     val synopsis: String? = null,
+    @SerialName("release_season") val releaseSeason: Int? = null,
+    @SerialName("release_year") val releaseYear: Int? = null,
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    @SerialName("has_episodes") val hasEpisodes: Boolean = true,
     val score: Double? = null,
-    val genres: List<Genre> = emptyList()
+    val genres: List<Genre> = emptyList(),
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    @SerialName("in_wavelist") val inWavelist: Boolean = false
 )
 
 @Serializable
@@ -49,29 +55,44 @@ data class ResumeItem(
     val id: String,
     @SerialName("season_id") val seasonId: String,
     @SerialName("serie_id") val serieId: String,
-    val number: Int,
-    @SerialName("has_thumbnail") val hasThumbnail: Int = 0,
+    val title: String? = null,
+    val number: Double = 1.0,
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    @SerialName("has_thumbnail") val hasThumbnail: Boolean = false,
     val duration: Double = 0.0,
     @SerialName("season_number") val seasonNumber: Int = 1,
-    @SerialName("serie_title") val serieTitle: String,
-    @SerialName("progress_time") val progressTime: Double = 0.0
-)
+    @SerialName("serie_title") val serieTitle: String = "",
+    @SerialName("progress_time") val progressTime: Double? = null
+) {
+    val formattedNumber: String get() = formatEpisodeNumber(number)
+}
 
 @Serializable
 data class ReleasedEpisodeItem(
     val id: String,
     @SerialName("season_id") val seasonId: String,
     @SerialName("serie_id") val serieId: String,
-    val number: Int,
-    @SerialName("has_thumbnail") val hasThumbnail: Int = 0,
+    val title: String? = null,
+    val number: Double = 1.0,
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    @SerialName("has_thumbnail") val hasThumbnail: Boolean = false,
+    val duration: Double = 0.0,
     @SerialName("season_number") val seasonNumber: Int = 1,
-    @SerialName("serie_title") val serieTitle: String
-)
+    @SerialName("serie_title") val serieTitle: String = "",
+    @SerialName("recent_episode_count") val recentEpisodeCount: Int? = null,
+    @SerialName("estimated_release_timestamp") val estimatedReleaseTimestamp: Long? = null
+) {
+    val formattedNumber: String get() = formatEpisodeNumber(number)
+}
 
 @Serializable
 data class AnimeItem(
     val id: String,
     val title: String,
     val format: String = "serie",
-    val score: String? = null
+    @SerialName("release_season") val releaseSeason: Int? = null,
+    @SerialName("release_year") val releaseYear: Int? = null,
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    @SerialName("has_episodes") val hasEpisodes: Boolean = true,
+    val score: Double? = null
 )

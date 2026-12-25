@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,8 +108,9 @@ fun SeriesDetailScreen(
                 }
             }
 
-            // Floating TopBar that fades in a dark scrim + title as you scroll
+            // Floating TopBar that fades in a surface scrim + title as you scroll (Light & Dark Material You)
             val titleText = (state as? SeriesDetailUiState.Success)?.data?.serie?.displayTitle.orEmpty()
+            val backIconTint = lerp(Color.White, MaterialTheme.colorScheme.onSurface, topBarAlpha)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -130,7 +132,7 @@ fun SeriesDetailScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Retour",
-                        tint = Color.White
+                        tint = backIconTint
                     )
                 }
 
@@ -174,7 +176,10 @@ private fun DetailContent(
     // Pick best episode to start/resume for primary CTA
     val primaryEpisode = remember(data.episodes, filteredEpisodes) {
         data.episodes
-            .filter { it.progressTime > 0.0 && (it.duration <= 0.0 || it.progressTime / it.duration < 0.95) }
+            .filter {
+                val p = it.progressTime ?: 0.0
+                p > 0.0 && (it.duration <= 0.0 || p / it.duration < 0.95)
+            }
             .maxByOrNull { it.progressEditedTimestamp ?: 0L }
             ?: filteredEpisodes.firstOrNull()
             ?: data.episodes.minWithOrNull(compareBy({ it.seasonNumber }, { it.number }))
@@ -263,14 +268,14 @@ private fun DetailContent(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Surface(
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                color = MaterialTheme.colorScheme.primaryContainer,
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
-                                    text = if (data.serie.format.equals("movie", ignoreCase = true)) "FILM" else "SÉRIE",
+                                    text = MediaUrl.formatLabel(data.serie.format).uppercase(),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -309,11 +314,11 @@ private fun DetailContent(
         // Primary CTA button (Watch / Resume)
         if (primaryEpisode != null) {
             item(key = "primary_cta") {
-                val isResume = primaryEpisode.progressTime > 0.0
+                val isResume = (primaryEpisode.progressTime ?: 0.0) > 0.0
                 val ctaLabel = if (isResume) {
-                    "Reprendre • S${primaryEpisode.seasonNumber} Ép. ${primaryEpisode.number}"
+                    "Reprendre • S${primaryEpisode.seasonNumber} Ép. ${primaryEpisode.formattedNumber}"
                 } else {
-                    "Regarder • S${primaryEpisode.seasonNumber} Ép. ${primaryEpisode.number}"
+                    "Regarder • S${primaryEpisode.seasonNumber} Ép. ${primaryEpisode.formattedNumber}"
                 }
                 Button(
                     onClick = { onEpisodeClick(primaryEpisode.id) },
@@ -525,8 +530,8 @@ private fun EpisodeItemRow(episode: EpisodeInfo, onClick: () -> Unit) {
                     .clip(RoundedCornerShape(8.dp))
             ) {
                 WaveAsyncImage(
-                    url = MediaUrl.thumbnail(episode.id, episode.serieId, episode.hasThumbnail == 1),
-                    contentDescription = episode.title.ifBlank { "Épisode ${episode.number}" },
+                    url = MediaUrl.thumbnail(episode.id, episode.serieId, episode.hasThumbnail),
+                    contentDescription = episode.title?.takeIf { it.isNotBlank() } ?: "Épisode ${episode.formattedNumber}",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -546,8 +551,9 @@ private fun EpisodeItemRow(episode: EpisodeInfo, onClick: () -> Unit) {
                     )
                 }
 
-                if (episode.duration > 0 && episode.progressTime > 0) {
-                    val progress = (episode.progressTime / episode.duration).toFloat().coerceIn(0f, 1f)
+                val progressSec = episode.progressTime ?: 0.0
+                if (episode.duration > 0 && progressSec > 0) {
+                    val progress = (progressSec / episode.duration).toFloat().coerceIn(0f, 1f)
                     LinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier
@@ -564,18 +570,19 @@ private fun EpisodeItemRow(episode: EpisodeInfo, onClick: () -> Unit) {
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                val hasCustomTitle = episode.title.isNotBlank() &&
-                    !episode.title.equals("Épisode ${episode.number}", ignoreCase = true)
+                val epTitle = episode.title?.trim().orEmpty()
+                val hasCustomTitle = epTitle.isNotBlank() &&
+                    !epTitle.equals("Épisode ${episode.formattedNumber}", ignoreCase = true)
 
                 Text(
-                    text = "Épisode ${episode.number}",
+                    text = "Épisode ${episode.formattedNumber}",
                     style = if (hasCustomTitle) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
                     color = if (hasCustomTitle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold
                 )
                 if (hasCustomTitle) {
                     Text(
-                        text = episode.title,
+                        text = epTitle,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,

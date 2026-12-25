@@ -13,7 +13,12 @@ object MediaUrl {
         return "$CDN_BASE/media/covers/$serieId-$size.jpeg"
     }
 
-    fun thumbnail(episodeId: String, serieId: String? = null, hasThumbnail: Boolean = true, isLarge: Boolean = false): String {
+    fun thumbnail(
+        episodeId: String,
+        serieId: String? = null,
+        hasThumbnail: Boolean = true,
+        isLarge: Boolean = false
+    ): String {
         val size = if (isLarge) "large" else "small"
         return if (hasThumbnail) {
             "$CDN_BASE/media/thumbnails/$episodeId-$size.jpeg"
@@ -28,11 +33,21 @@ object MediaUrl {
         return "$CDN_BASE/playback/$episodeId/manifest.mpd"
     }
 
+    /**
+     * Seasons in waveanime-api are 0-indexed:
+     * 0 = Hiver, 1 = Printemps, 2 = Été, 3 = Automne.
+     */
     fun getSeasonName(seasonNum: Int?): String = when (seasonNum) {
-        1 -> "Hiver"
-        2 -> "Printemps"
-        3 -> "Été"
-        4 -> "Automne"
+        0 -> "Hiver"
+        1 -> "Printemps"
+        2 -> "Été"
+        3 -> "Automne"
         else -> ""
+    }
+
+    fun formatLabel(format: String): String = when (format.lowercase()) {
+        "movie" -> "Film"
+        "kai" -> "Kai"
+        else -> "Série"
     }
 }

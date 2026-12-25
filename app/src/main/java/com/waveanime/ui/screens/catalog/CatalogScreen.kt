@@ -307,7 +307,8 @@ private fun FilterOptionsContent(
             listOf(
                 null to "Tous",
                 "serie" to "Séries",
-                "movie" to "Films"
+                "movie" to "Films",
+                "kai" to "Kai"
             ).forEach { (format, label) ->
                 FilterChip(
                     selected = selectedFormat == format,
@@ -382,7 +383,7 @@ private fun CatalogItemCard(anime: SearchAnimeItem, onClick: () -> Unit) {
             modifier = Modifier.padding(horizontal = 2.dp)
         )
         val meta = buildString {
-            append(if (anime.format.equals("movie", ignoreCase = true)) "Film" else "Série")
+            append(MediaUrl.formatLabel(anime.format))
             anime.releaseYear?.let { append(" • $it") }
         }
         Text(

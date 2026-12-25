@@ -11,7 +11,7 @@ data class SeriesDetailResponse(
     val ratings: RatingsInfo? = null,
     val seasons: List<SeasonInfo> = emptyList(),
     val episodes: List<EpisodeInfo> = emptyList(),
-    @SerialName("user_notification") val userNotification: Boolean = false
+    @SerialName("user_notification") val userNotification: Boolean? = null
 )
 
 @Serializable
@@ -54,12 +54,16 @@ data class EpisodeInfo(
     @SerialName("serie_id") val serieId: String,
     @SerialName("season_id") val seasonId: String,
     @SerialName("created_timestamp") val createdTimestamp: Long? = null,
-    val title: String = "",
-    val number: Int = 1,
+    @SerialName("released_timestamp") val releasedTimestamp: Long? = null,
+    val title: String? = null,
+    val number: Double = 1.0,
     @SerialName("season_number") val seasonNumber: Int = 1,
-    @SerialName("has_thumbnail") val hasThumbnail: Int = 0,
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    @SerialName("has_thumbnail") val hasThumbnail: Boolean = false,
     val duration: Double = 0.0,
-    @SerialName("progress_time") val progressTime: Double = 0.0,
+    @SerialName("progress_time") val progressTime: Double? = null,
     @SerialName("progress_edited_timestamp") val progressEditedTimestamp: Long? = null,
     val views: Long = 0
-)
+) {
+    val formattedNumber: String get() = formatEpisodeNumber(number)
+}

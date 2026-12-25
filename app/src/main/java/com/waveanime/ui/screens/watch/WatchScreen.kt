@@ -591,8 +591,8 @@ private fun PlayerContainer(
                             overflow = TextOverflow.Ellipsis
                         )
                         val epSubtitle = buildString {
-                            append("S${episode.seasonNumber} • Ép. ${episode.number}")
-                            if (episode.title.isNotBlank()) append(" : ${episode.title}")
+                            append("S${episode.seasonNumber} • Ép. ${episode.formattedNumber}")
+                            episode.title?.takeIf { it.isNotBlank() }?.let { append(" : $it") }
                         }
                         Text(
                             text = epSubtitle,

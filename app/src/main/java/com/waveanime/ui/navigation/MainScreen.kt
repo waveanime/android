@@ -527,7 +527,7 @@ private fun SearchResultRow(anime: SearchAnimeItem, onClick: () -> Unit) {
                 ) {
                     Text(
                         text = buildString {
-                            append(if (anime.format.equals("movie", ignoreCase = true)) "Film" else "Série")
+                            append(MediaUrl.formatLabel(anime.format))
                             anime.releaseYear?.let { append(" • $it") }
                         },
                         style = MaterialTheme.typography.bodySmall,

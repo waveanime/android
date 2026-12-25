@@ -12,7 +12,8 @@ data class SearchAnimeItem(
     @SerialName("release_season") val releaseSeason: Int? = null,
     @SerialName("release_year") val releaseYear: Int? = null,
     @SerialName("last_released_episode_timestamp") val lastReleasedEpisodeTimestamp: Long? = null,
-    @SerialName("has_episodes") val hasEpisodes: Int? = null,
+    @Serializable(with = FlexibleBooleanSerializer::class)
+    @SerialName("has_episodes") val hasEpisodes: Boolean = true,
     val score: Double? = null,
     val synopsis: String? = null
 )
