@@ -1,17 +1,22 @@
 package com.waveanime.ui.screens.watch
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -24,6 +29,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -31,9 +37,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -42,35 +50,68 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.PlayerView
 import com.waveanime.data.api.ApiClient
 import com.waveanime.data.model.EpisodeDetailResponse
+import com.waveanime.data.player.AbrStrategy
+import com.waveanime.data.player.PlayerDevConfig
+import com.waveanime.data.player.PlayerDevPrefs
+import com.waveanime.data.player.VideoCodecPreference
 import com.waveanime.data.util.MediaUrl
-import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.theme.WaveIcon
 import com.waveanime.ui.theme.WaveIcons
+import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
 import kotlinx.coroutines.delay
 import java.util.Locale
 
 private val PLAYBACK_SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+private val MAX_BITRATE_OPTIONS_KBPS: List<Pair<Int?, String>> = listOf(
+    null to "Illimité",
+    1_500 to "1.5 Mbps",
+    3_000 to "3 Mbps",
+    6_000 to "6 Mbps",
+    12_000 to "12 Mbps"
+)
 
 private data class TrackOption(
     val label: String,
     val isSelected: Boolean,
     val trackGroup: TrackGroup?,
     val trackIndex: Int,
+    val subtitle: String? = null,
+    val sortKey: Long = 0L,
+)
+
+private data class PlayerStatsSnapshot(
+    val episodeId: String = "",
+    val manifestUrl: String = "",
+    val resolutionFps: String = "—",
+    val videoCodec: String = "—",
+    val videoBitrate: String = "—",
+    val videoRepId: String = "—",
+    val videoDecoder: String = "—",
+    val framesInfo: String = "—",
+    val audioInfo: String = "—",
+    val audioDecoder: String = "—",
+    val bandwidthEstimate: String = "—",
+    val bufferAheadSec: Float = 0f,
+    val dashMode: String = "Auto (ABR)"
 )
 
 @OptIn(UnstableApi::class)
@@ -212,26 +253,54 @@ private fun PlayerContainer(
     var seekFeedbackText by remember { mutableStateOf<String?>(null) }
 
     var playbackSpeed by remember { mutableFloatStateOf(1.0f) }
+    var videoTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
+    var hasManualVideoLock by remember { mutableStateOf(false) }
     var audioTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
     var subtitleTracks by remember { mutableStateOf<List<TrackOption>>(emptyList()) }
 
+    val devConfig by PlayerDevPrefs.config.collectAsState()
+    var videoDecoderName by remember(episode.id) { mutableStateOf("—") }
+    var audioDecoderName by remember(episode.id) { mutableStateOf("—") }
+    var statsSnapshot by remember(episode.id) { mutableStateOf(PlayerStatsSnapshot(episodeId = episode.id)) }
+
     val rootFocusRequester = remember { FocusRequester() }
     val playPauseFocusRequester = remember { FocusRequester() }
+
+    val bandwidthMeter = remember(episode.id) {
+        DefaultBandwidthMeter.Builder(context).build()
+    }
 
     val exoPlayer = remember(episode.id) {
         val renderersFactory = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
 
-        ExoPlayer.Builder(context, renderersFactory).build().apply {
-            val mediaItem = MediaItem.Builder()
-                .setUri(MediaUrl.manifest(episode.id))
-                .setMimeType(MimeTypes.APPLICATION_MPD)
-                .build()
+        ExoPlayer.Builder(context, renderersFactory)
+            .setBandwidthMeter(bandwidthMeter)
+            .build()
+            .apply {
+                trackSelectionParameters = applyDevTrackSelection(
+                    base = trackSelectionParameters,
+                    config = PlayerDevPrefs.config.value,
+                    keepManualVideoOverride = false
+                )
+                val mediaItem = MediaItem.Builder()
+                    .setUri(MediaUrl.manifest(episode.id))
+                    .setMimeType(MimeTypes.APPLICATION_MPD)
+                    .build()
 
-            setMediaItem(mediaItem)
-            prepare()
-            playWhenReady = true
-        }
+                setMediaItem(mediaItem)
+                prepare()
+                playWhenReady = true
+            }
+    }
+
+    // Re-apply DASH codec / ABR / bitrate cap live whenever Dev settings change
+    LaunchedEffect(exoPlayer, devConfig.preferredCodec, devConfig.abrStrategy, devConfig.maxBitrateKbps) {
+        exoPlayer.trackSelectionParameters = applyDevTrackSelection(
+            base = exoPlayer.trackSelectionParameters,
+            config = devConfig,
+            keepManualVideoOverride = hasManualVideoLock
+        )
     }
 
     fun seekBy(deltaMs: Long) {
@@ -275,6 +344,7 @@ private fun PlayerContainer(
             }
 
             override fun onTracksChanged(tracks: Tracks) {
+                videoTracks = extractVideoTrackOptions(tracks, hasManualVideoLock)
                 audioTracks = extractTrackOptions(tracks, C.TRACK_TYPE_AUDIO, includeOffOption = false)
                 subtitleTracks = extractTrackOptions(tracks, C.TRACK_TYPE_TEXT, includeOffOption = true)
             }
@@ -285,10 +355,109 @@ private fun PlayerContainer(
                 showControls = true
             }
         }
+        val analyticsListener = object : AnalyticsListener {
+            override fun onVideoDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long
+            ) {
+                videoDecoderName = formatDecoderLabel(decoderName)
+            }
+
+            override fun onAudioDecoderInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                decoderName: String,
+                initializedTimestampMs: Long,
+                initializationDurationMs: Long
+            ) {
+                audioDecoderName = formatDecoderLabel(decoderName)
+            }
+        }
         exoPlayer.addListener(listener)
+        exoPlayer.addAnalyticsListener(analyticsListener)
         onDispose {
             exoPlayer.removeListener(listener)
+            exoPlayer.removeAnalyticsListener(analyticsListener)
             exoPlayer.release()
+        }
+    }
+
+    // Poll live Stats for Nerds every 500ms only while HUD is enabled
+    LaunchedEffect(exoPlayer, devConfig.statsForNerds, devConfig, hasManualVideoLock, videoDecoderName, audioDecoderName) {
+        if (!devConfig.statsForNerds) return@LaunchedEffect
+        val manifestUrl = MediaUrl.manifest(episode.id)
+        while (true) {
+            val vf = exoPlayer.videoFormat
+            val af = exoPlayer.audioFormat
+            val counters = exoPlayer.videoDecoderCounters
+            val bufferAhead = ((exoPlayer.bufferedPosition - exoPlayer.currentPosition).coerceAtLeast(0L)) / 1000f
+
+            val resFps = if (vf != null && vf.width > 0 && vf.height > 0) {
+                val fpsPart = if (vf.frameRate > 0f) {
+                    String.format(Locale.US, " @ %.2f fps", vf.frameRate)
+                } else {
+                    ""
+                }
+                "${vf.width}×${vf.height}$fpsPart"
+            } else {
+                "—"
+            }
+
+            val vCodec = if (vf != null) {
+                val short = shortCodecName(vf.sampleMimeType, vf.codecs)
+                val raw = vf.codecs?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                "$short$raw"
+            } else {
+                "—"
+            }
+
+            val audioDesc = if (af != null) {
+                val aCodec = shortCodecName(af.sampleMimeType, af.codecs)
+                val ch = if (af.channelCount > 0) "${af.channelCount}ch" else null
+                val sr = if (af.sampleRate > 0) "${af.sampleRate / 1000} kHz" else null
+                val br = if (af.bitrate > 0) formatBitrate(af.bitrate.toLong()) else null
+                listOfNotNull(aCodec, ch, sr, br).joinToString(" • ")
+            } else {
+                "—"
+            }
+
+            val framesDesc = if (counters != null) {
+                "${counters.droppedBufferCount} drop / ${counters.renderedOutputBufferCount} rend."
+            } else {
+                "—"
+            }
+
+            val dashModeDesc = buildString {
+                if (hasManualVideoLock) {
+                    append("Verrouillé")
+                } else {
+                    append(devConfig.abrStrategy.label)
+                    if (devConfig.preferredCodec != VideoCodecPreference.AUTO) {
+                        append(" • ${devConfig.preferredCodec.label}")
+                    }
+                    devConfig.maxBitrateKbps?.let {
+                        append(" • ≤${formatBitrate(it * 1000L)}")
+                    }
+                }
+            }
+
+            statsSnapshot = PlayerStatsSnapshot(
+                episodeId = episode.id,
+                manifestUrl = manifestUrl,
+                resolutionFps = resFps,
+                videoCodec = vCodec,
+                videoBitrate = if (vf != null && vf.bitrate > 0) formatBitrate(vf.bitrate.toLong()) else "—",
+                videoRepId = vf?.id?.takeIf { it.isNotBlank() } ?: "—",
+                videoDecoder = videoDecoderName,
+                framesInfo = framesDesc,
+                audioInfo = audioDesc,
+                audioDecoder = audioDecoderName,
+                bandwidthEstimate = formatBitrate(bandwidthMeter.bitrateEstimate),
+                bufferAheadSec = bufferAhead,
+                dashMode = dashModeDesc
+            )
+            delay(500)
         }
     }
 
@@ -612,7 +781,7 @@ private fun PlayerContainer(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (playbackSpeed != 1.0f) "${playbackSpeed}x" else "Audio / ST",
+                            text = if (playbackSpeed != 1.0f) "${playbackSpeed}x" else "Options",
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -797,11 +966,52 @@ private fun PlayerContainer(
             }
         }
 
+        // Live "Stats for Nerds" HUD overlay (stays visible even when player controls auto-hide)
+        val statsTopPadding by animateDpAsState(
+            targetValue = if (showControls) 72.dp else 16.dp,
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+            label = "statsHudTopPadding"
+        )
+        AnimatedVisibility(
+            visible = devConfig.statsForNerds && playerError == null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 16.dp, top = statsTopPadding)
+        ) {
+            StatsForNerdsOverlay(
+                stats = statsSnapshot,
+                onCopy = { copyPlayerDebugStats(context, statsSnapshot) },
+                onClose = { PlayerDevPrefs.setStatsForNerds(false) }
+            )
+        }
+
         if (showSettingsDialog) {
             PlayerSettingsDialog(
+                videoTracks = videoTracks,
                 audioTracks = audioTracks,
                 subtitleTracks = subtitleTracks,
                 currentSpeed = playbackSpeed,
+                devConfig = devConfig,
+                onSelectVideo = { option ->
+                    if (option.trackGroup == null) {
+                        hasManualVideoLock = false
+                        exoPlayer.trackSelectionParameters = applyDevTrackSelection(
+                            base = exoPlayer.trackSelectionParameters,
+                            config = devConfig,
+                            keepManualVideoOverride = false
+                        )
+                    } else {
+                        hasManualVideoLock = true
+                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                            .buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                            .setOverrideForType(TrackSelectionOverride(option.trackGroup, option.trackIndex))
+                            .build()
+                    }
+                    videoTracks = extractVideoTrackOptions(exoPlayer.currentTracks, hasManualVideoLock)
+                },
                 onSelectAudio = { option ->
                     option.trackGroup?.let { group ->
                         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
@@ -828,6 +1038,20 @@ private fun PlayerContainer(
                     playbackSpeed = speed
                     exoPlayer.setPlaybackSpeed(speed)
                 },
+                onToggleStats = { PlayerDevPrefs.setStatsForNerds(it) },
+                onSelectPreferredCodec = { codec ->
+                    hasManualVideoLock = false
+                    PlayerDevPrefs.setPreferredCodec(codec)
+                },
+                onSelectAbrStrategy = { strategy ->
+                    hasManualVideoLock = false
+                    PlayerDevPrefs.setAbrStrategy(strategy)
+                },
+                onSelectMaxBitrate = { kbps ->
+                    hasManualVideoLock = false
+                    PlayerDevPrefs.setMaxBitrateKbps(kbps)
+                },
+                onCopyDebugInfo = { copyPlayerDebugStats(context, statsSnapshot) },
                 onDismiss = {
                     showSettingsDialog = false
                     interactionNonce++
@@ -837,19 +1061,153 @@ private fun PlayerContainer(
     }
 }
 
+@Composable
+private fun StatsForNerdsOverlay(
+    stats: PlayerStatsSnapshot,
+    onCopy: () -> Unit,
+    onClose: () -> Unit
+) {
+    Surface(
+        color = Color.Black.copy(alpha = 0.80f),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        modifier = Modifier.widthIn(min = 270.dp, max = 370.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "STATS FOR NERDS",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    IconButton(
+                        onClick = onCopy,
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        WaveIcon(
+                            icon = WaveIcons.ContentCopy,
+                            contentDescription = "Copier les stats",
+                            tint = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        WaveIcon(
+                            icon = WaveIcons.Close,
+                            contentDescription = "Fermer Stats for Nerds",
+                            tint = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+
+            StatLine("ID", "${stats.episodeId}  •  Rep: ${stats.videoRepId}")
+            StatLine("DASH", stats.dashMode)
+            StatLine("Vidéo", stats.resolutionFps)
+            StatLine("Codec V", stats.videoCodec)
+            StatLine("Débit V", stats.videoBitrate)
+            StatLine("Décodeur V", stats.videoDecoder)
+            StatLine("Frames", stats.framesInfo)
+            StatLine("Audio", stats.audioInfo)
+            StatLine("Décodeur A", stats.audioDecoder)
+            StatLine("Bande pass.", stats.bandwidthEstimate)
+
+            // Buffer ahead bar (0..30s visual scale)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = String.format(Locale.US, "Buffer %.1fs", stats.bufferAheadSec),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.5.sp,
+                    color = Color.White.copy(alpha = 0.72f)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.18f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth((stats.bufferAheadSec / 30f).coerceIn(0f, 1f))
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatLine(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = "$label:",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
+            color = Color.White.copy(alpha = 0.62f),
+            modifier = Modifier.width(74.dp)
+        )
+        Text(
+            text = value,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
 @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerSettingsDialog(
+    videoTracks: List<TrackOption>,
     audioTracks: List<TrackOption>,
     subtitleTracks: List<TrackOption>,
     currentSpeed: Float,
+    devConfig: PlayerDevConfig,
+    onSelectVideo: (TrackOption) -> Unit,
     onSelectAudio: (TrackOption) -> Unit,
     onSelectSubtitle: (TrackOption) -> Unit,
     onSelectSpeed: (Float) -> Unit,
+    onToggleStats: (Boolean) -> Unit,
+    onSelectPreferredCodec: (VideoCodecPreference) -> Unit,
+    onSelectAbrStrategy: (AbrStrategy) -> Unit,
+    onSelectMaxBitrate: (Int?) -> Unit,
+    onCopyDebugInfo: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Audio", "Sous-titres", "Vitesse")
+    val tabs = listOf("Qualité", "Audio", "ST", "Vitesse", "Dev")
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -864,7 +1222,7 @@ private fun PlayerSettingsDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 270.dp),
+                    .heightIn(max = 310.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // MD3E Connected Button Group for settings categories
@@ -882,7 +1240,7 @@ private fun PlayerSettingsDialog(
                             checked = selectedTab == index,
                             onCheckedChange = { if (it) selectedTab = index },
                             shapes = shapes,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .tvFocusOutline(shape = RoundedCornerShape(14.dp), focusedScale = 1.03f)
@@ -891,7 +1249,8 @@ private fun PlayerSettingsDialog(
                                 text = title,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
@@ -900,6 +1259,30 @@ private fun PlayerSettingsDialog(
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     when (selectedTab) {
                         0 -> {
+                            if (videoTracks.isEmpty()) {
+                                item {
+                                    Text(
+                                        text = "Flux DASH adaptatif (Auto)",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(8.dp)
+                                    )
+                                }
+                            } else {
+                                items(videoTracks) { option ->
+                                    SelectableOptionRow(
+                                        label = option.label,
+                                        subtitle = option.subtitle,
+                                        selected = option.isSelected,
+                                        onClick = {
+                                            onSelectVideo(option)
+                                            onDismiss()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        1 -> {
                             if (audioTracks.isEmpty()) {
                                 item {
                                     Text(
@@ -922,7 +1305,7 @@ private fun PlayerSettingsDialog(
                             }
                         }
 
-                        1 -> {
+                        2 -> {
                             if (subtitleTracks.isEmpty()) {
                                 item {
                                     Text(
@@ -945,7 +1328,7 @@ private fun PlayerSettingsDialog(
                             }
                         }
 
-                        2 -> {
+                        3 -> {
                             items(PLAYBACK_SPEEDS) { speed ->
                                 val label = if (speed == 1.0f) "Normale (1x)" else "${speed}x"
                                 SelectableOptionRow(
@@ -956,6 +1339,129 @@ private fun PlayerSettingsDialog(
                                         onDismiss()
                                     }
                                 )
+                            }
+                        }
+
+                        4 -> {
+                            item(key = "stats_toggle") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .tvClickable(shape = RoundedCornerShape(14.dp)) {
+                                            onToggleStats(!devConfig.statsForNerds)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Stats for Nerds",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Overlay temps réel (codec, débit, buffer, décodeur)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = devConfig.statsForNerds,
+                                        onCheckedChange = onToggleStats
+                                    )
+                                }
+                            }
+
+                            item(key = "codec_pref") {
+                                DevChipSection(title = "Codec vidéo préféré (DASH)") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        VideoCodecPreference.entries.forEach { codec ->
+                                            FilterChip(
+                                                selected = devConfig.preferredCodec == codec,
+                                                onClick = { onSelectPreferredCodec(codec) },
+                                                label = {
+                                                    Text(
+                                                        text = codec.label.substringBefore(" "),
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
+                                                },
+                                                shape = CircleShape,
+                                                modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            item(key = "abr_strategy") {
+                                DevChipSection(title = "Stratégie ABR") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        AbrStrategy.entries.forEach { strategy ->
+                                            FilterChip(
+                                                selected = devConfig.abrStrategy == strategy,
+                                                onClick = { onSelectAbrStrategy(strategy) },
+                                                label = {
+                                                    Text(
+                                                        text = strategy.label,
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
+                                                },
+                                                shape = CircleShape,
+                                                modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            item(key = "max_bitrate") {
+                                DevChipSection(title = "Plafond débit vidéo") {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        MAX_BITRATE_OPTIONS_KBPS.forEach { (kbps, label) ->
+                                            FilterChip(
+                                                selected = devConfig.maxBitrateKbps == kbps,
+                                                onClick = { onSelectMaxBitrate(kbps) },
+                                                label = {
+                                                    Text(
+                                                        text = label,
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
+                                                },
+                                                shape = CircleShape,
+                                                modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            item(key = "copy_debug") {
+                                FilledTonalButton(
+                                    onClick = onCopyDebugInfo,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp)
+                                        .tvFocusOutline(shape = CircleShape)
+                                ) {
+                                    WaveIcon(
+                                        icon = WaveIcons.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Copier les infos debug & MPD", style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }
@@ -974,10 +1480,32 @@ private fun PlayerSettingsDialog(
 }
 
 @Composable
+private fun DevChipSection(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        content()
+    }
+}
+
+@Composable
 private fun SelectableOptionRow(
     label: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    subtitle: String? = null
 ) {
     Row(
         modifier = Modifier
@@ -987,12 +1515,21 @@ private fun SelectableOptionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         if (selected) {
             WaveIcon(
                 icon = WaveIcons.Check,
@@ -1002,6 +1539,135 @@ private fun SelectableOptionRow(
             )
         }
     }
+}
+
+private fun applyDevTrackSelection(
+    base: TrackSelectionParameters,
+    config: PlayerDevConfig,
+    keepManualVideoOverride: Boolean
+): TrackSelectionParameters {
+    val builder = base.buildUpon()
+    if (!keepManualVideoOverride) {
+        builder.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+    }
+    if (config.preferredCodec.mimeType != null) {
+        builder.setPreferredVideoMimeType(config.preferredCodec.mimeType)
+    } else {
+        builder.setPreferredVideoMimeTypes()
+    }
+    builder.setForceHighestSupportedBitrate(config.abrStrategy == AbrStrategy.HIGHEST)
+    builder.setForceLowestBitrate(config.abrStrategy == AbrStrategy.LOWEST)
+    builder.setMaxVideoBitrate(
+        config.maxBitrateKbps?.let { it * 1000 } ?: Int.MAX_VALUE
+    )
+    return builder.build()
+}
+
+private fun extractVideoTrackOptions(
+    tracks: Tracks,
+    hasManualVideoLock: Boolean
+): List<TrackOption> {
+    val items = mutableListOf<TrackOption>()
+
+    tracks.groups
+        .filter { it.type == C.TRACK_TYPE_VIDEO }
+        .forEach { group ->
+            for (i in 0 until group.length) {
+                if (!group.isTrackSupported(i)) continue
+                val format = group.getTrackFormat(i)
+                val height = format.height.takeIf { it > 0 }
+                val codec = shortCodecName(format.sampleMimeType, format.codecs)
+                val bitrate = if (format.bitrate > 0) formatBitrate(format.bitrate.toLong()) else null
+                val fps = if (format.frameRate > 0f) "${format.frameRate.toInt()} fps" else null
+                val mainLabel = buildString {
+                    append(if (height != null) "${height}p" else "Vidéo")
+                    append(" • $codec")
+                    if (bitrate != null) append(" • $bitrate")
+                }
+                val subParts = listOfNotNull(
+                    if (format.width > 0 && format.height > 0) "${format.width}×${format.height}" else null,
+                    fps,
+                    format.codecs?.takeIf { it.isNotBlank() },
+                    format.id?.takeIf { it.isNotBlank() }?.let { "id:$it" }
+                )
+                val sortKey = (height?.toLong() ?: 0L) * 100_000_000L + format.bitrate.coerceAtLeast(0).toLong()
+                items.add(
+                    TrackOption(
+                        label = mainLabel,
+                        subtitle = subParts.joinToString(" • ").takeIf { it.isNotBlank() },
+                        isSelected = hasManualVideoLock && group.isTrackSelected(i),
+                        trackGroup = group.mediaTrackGroup,
+                        trackIndex = i,
+                        sortKey = sortKey
+                    )
+                )
+            }
+        }
+
+    items.sortByDescending { it.sortKey }
+    if (items.isNotEmpty()) {
+        items.add(
+            0,
+            TrackOption(
+                label = "Auto (ABR)",
+                subtitle = "Adaptation automatique selon le réseau",
+                isSelected = !hasManualVideoLock,
+                trackGroup = null,
+                trackIndex = -1
+            )
+        )
+    }
+    return items
+}
+
+internal fun shortCodecName(mimeType: String?, codecs: String?): String {
+    val c = codecs?.lowercase(Locale.US).orEmpty()
+    return when {
+        mimeType == MimeTypes.VIDEO_AV1 || c.startsWith("av01") -> "AV1"
+        mimeType == MimeTypes.VIDEO_H265 || c.startsWith("hvc1") || c.startsWith("hev1") -> "HEVC"
+        mimeType == MimeTypes.VIDEO_H264 || c.startsWith("avc1") -> "H.264"
+        mimeType == MimeTypes.VIDEO_VP9 || c.startsWith("vp09") || c.startsWith("vp9") -> "VP9"
+        mimeType == MimeTypes.AUDIO_OPUS || c.startsWith("opus") -> "Opus"
+        mimeType == MimeTypes.AUDIO_AAC || c.startsWith("mp4a") -> "AAC"
+        mimeType == MimeTypes.AUDIO_E_AC3 || mimeType == MimeTypes.AUDIO_E_AC3_JOC -> "E-AC-3"
+        mimeType == MimeTypes.AUDIO_AC3 -> "AC-3"
+        mimeType == MimeTypes.AUDIO_FLAC -> "FLAC"
+        !mimeType.isNullOrBlank() -> mimeType.substringAfter('/').uppercase(Locale.US)
+        else -> "—"
+    }
+}
+
+internal fun formatBitrate(bps: Long): String {
+    if (bps <= 0L) return "—"
+    return if (bps >= 1_000_000L) {
+        String.format(Locale.US, "%.2f Mbps", bps / 1_000_000.0)
+    } else {
+        "${bps / 1_000L} kbps"
+    }
+}
+
+private fun formatDecoderLabel(decoderName: String): String {
+    val isSoftware = decoderName.startsWith("c2.android.", ignoreCase = true) ||
+        decoderName.startsWith("OMX.google.", ignoreCase = true) ||
+        decoderName.contains("dav1d", ignoreCase = true) ||
+        decoderName.contains("sw", ignoreCase = true)
+    return "$decoderName (${if (isSoftware) "SW" else "HW"})"
+}
+
+private fun copyPlayerDebugStats(context: Context, stats: PlayerStatsSnapshot) {
+    val text = buildString {
+        appendLine("WaveAnime Player Debug")
+        appendLine("Episode: ${stats.episodeId} (Rep: ${stats.videoRepId})")
+        appendLine("Manifest: ${stats.manifestUrl}")
+        appendLine("DASH: ${stats.dashMode}")
+        appendLine("Video: ${stats.resolutionFps} | ${stats.videoCodec} | ${stats.videoBitrate}")
+        appendLine("Video Decoder: ${stats.videoDecoder} | ${stats.framesInfo}")
+        appendLine("Audio: ${stats.audioInfo} | Decoder: ${stats.audioDecoder}")
+        appendLine(String.format(Locale.US, "Bandwidth: %s | Buffer: %.1fs", stats.bandwidthEstimate, stats.bufferAheadSec))
+    }
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    clipboard?.setPrimaryClip(ClipData.newPlainText("WaveAnime Debug", text))
+    Toast.makeText(context, "Infos debug copiées", Toast.LENGTH_SHORT).show()
 }
 
 private fun extractTrackOptions(

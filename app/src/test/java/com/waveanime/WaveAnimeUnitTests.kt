@@ -16,8 +16,10 @@ import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.formatEpisodeDuration
 import com.waveanime.ui.components.formatProgressMinutes
 import com.waveanime.ui.components.toEpisodeCardData
+import com.waveanime.ui.screens.watch.formatBitrate
 import com.waveanime.ui.screens.watch.formatMediaTime
 import com.waveanime.ui.screens.watch.formatTrackLabel
+import com.waveanime.ui.screens.watch.shortCodecName
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -329,6 +331,19 @@ class WaveAnimeUnitTests {
         assertEquals("Français", formatTrackLabel("fra", null, 1))
         assertEquals("Français • Complet", formatTrackLabel("fr", "Complet", 1))
         assertEquals("Piste 2", formatTrackLabel("und", null, 2))
+    }
+
+    @Test
+    fun playerDevFormatters_formatCodecsAndBitrates() {
+        assertEquals("AV1", shortCodecName("video/av01", "av01.0.08M.10"))
+        assertEquals("HEVC", shortCodecName("video/hevc", "hvc1.2.4.L120.90"))
+        assertEquals("H.264", shortCodecName("video/avc", "avc1.640028"))
+        assertEquals("Opus", shortCodecName("audio/opus", "opus"))
+        assertEquals("AAC", shortCodecName("audio/mp4a-latm", "mp4a.40.2"))
+
+        assertEquals("—", formatBitrate(0L))
+        assertEquals("512 kbps", formatBitrate(512_000L))
+        assertEquals("4.85 Mbps", formatBitrate(4_850_000L))
     }
 
     @Test
