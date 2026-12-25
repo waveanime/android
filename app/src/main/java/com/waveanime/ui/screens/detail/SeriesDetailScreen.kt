@@ -25,16 +25,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.waveanime.data.model.EpisodeInfo
 import com.waveanime.data.model.GenreItem
 import com.waveanime.data.model.SeriesDetailResponse
 import com.waveanime.data.util.MediaUrl
+import com.waveanime.ui.components.EpisodeCard
 import com.waveanime.ui.components.WaveAsyncImage
+import com.waveanime.ui.components.toEpisodeCardData
 import com.waveanime.ui.theme.RatingStarColor
+import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
 import java.util.Locale
@@ -206,6 +209,14 @@ private fun DetailContent(
 
     var isSynopsisExpanded by remember(data.serie.id) { mutableStateOf(false) }
     var splitMenuExpanded by remember { mutableStateOf(false) }
+
+    val isTv = rememberIsTv()
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val episodeColumns = when {
+        screenWidthDp >= 960 -> 3
+        isTv || screenWidthDp >= 600 -> 2
+        else -> 1
+    }
 
     LazyColumn(
         state = listState,
@@ -616,108 +627,40 @@ private fun DetailContent(
                 )
             }
         } else {
-            items(filteredEpisodes, key = { it.id }) { episode ->
-                EpisodeItemRow(
-                    episode = episode,
-                    onClick = { onEpisodeClick(episode.id) }
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun EpisodeItemRow(episode: EpisodeInfo, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .tvClickable(shape = shape, focusedScale = 1.02f, onClick = onClick),
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(128.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(14.dp))
-            ) {
-                WaveAsyncImage(
-                    url = MediaUrl.thumbnail(episode.id, episode.serieId, episode.hasThumbnail),
-                    contentDescription = episode.title?.takeIf { it.isNotBlank() } ?: "Épisode ${episode.formattedNumber}",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(5.dp)
-                    )
-                }
-
-                val progressSec = episode.progressTime ?: 0.0
-                if (episode.duration > 0 && progressSec > 0) {
-                    val progress = (progressSec / episode.duration).toFloat().coerceIn(0f, 1f)
-                    LinearWavyProgressIndicator(
-                        progress = { progress },
+            if (episodeColumns == 1) {
+                items(filteredEpisodes, key = { it.id }) { episode ->
+                    EpisodeCard(
+                        episode = episode.toEpisodeCardData(data.serie.displayTitle),
+                        onPlayClick = { onEpisodeClick(episode.id) },
+                        showSeriesTitleAsPrimary = false,
+                        useLargeThumbnail = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
+                            .padding(horizontal = 16.dp, vertical = 7.dp)
                     )
                 }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                val epTitle = episode.title?.trim().orEmpty()
-                val hasCustomTitle = epTitle.isNotBlank() &&
-                    !epTitle.equals("Épisode ${episode.formattedNumber}", ignoreCase = true)
-
-                Text(
-                    text = "Épisode ${episode.formattedNumber}",
-                    style = if (hasCustomTitle) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
-                    color = if (hasCustomTitle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
-                if (hasCustomTitle) {
-                    Text(
-                        text = epTitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (episode.duration > 0) {
-                    val minutes = (episode.duration / 60).toInt().coerceAtLeast(1)
-                    Text(
-                        text = "$minutes min",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            } else {
+                val rows = filteredEpisodes.chunked(episodeColumns)
+                items(rows, key = { row -> row.first().id }) { rowEpisodes ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        rowEpisodes.forEach { episode ->
+                            EpisodeCard(
+                                episode = episode.toEpisodeCardData(data.serie.displayTitle),
+                                onPlayClick = { onEpisodeClick(episode.id) },
+                                showSeriesTitleAsPrimary = false,
+                                useLargeThumbnail = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(episodeColumns - rowEpisodes.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }

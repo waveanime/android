@@ -33,6 +33,10 @@ object MediaUrl {
         return "$CDN_BASE/playback/$episodeId/manifest.mpd"
     }
 
+    fun serieWebUrl(serieId: String): String = "$CDN_BASE/serie/$serieId"
+
+    fun episodeWebUrl(episodeId: String): String = "$CDN_BASE/watch/$episodeId"
+
     /**
      * Seasons in waveanime-api are 0-indexed:
      * 0 = Hiver, 1 = Printemps, 2 = Été, 3 = Automne.

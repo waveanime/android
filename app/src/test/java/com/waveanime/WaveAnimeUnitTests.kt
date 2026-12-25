@@ -2,11 +2,16 @@ package com.waveanime
 
 import com.waveanime.data.api.ApiClient
 import com.waveanime.data.model.EpisodeDetailResponse
+import com.waveanime.data.model.EpisodeInfo
 import com.waveanime.data.model.HomeResponse
+import com.waveanime.data.model.ReleasedEpisodeItem
+import com.waveanime.data.model.ResumeItem
 import com.waveanime.data.model.SerieInfo
 import com.waveanime.data.model.SeriesDetailResponse
 import com.waveanime.data.model.formatEpisodeNumber
 import com.waveanime.data.util.MediaUrl
+import com.waveanime.ui.components.formatEpisodeDuration
+import com.waveanime.ui.components.toEpisodeCardData
 import com.waveanime.ui.screens.watch.formatMediaTime
 import com.waveanime.ui.screens.watch.formatTrackLabel
 import kotlinx.serialization.json.Json
@@ -52,6 +57,69 @@ class WaveAnimeUnitTests {
             "https://waveanime.fr/playback/ep1/manifest.mpd",
             MediaUrl.manifest("ep1")
         )
+        assertEquals(
+            "https://waveanime.fr/serie/s1",
+            MediaUrl.serieWebUrl("s1")
+        )
+        assertEquals(
+            "https://waveanime.fr/watch/ep1",
+            MediaUrl.episodeWebUrl("ep1")
+        )
+    }
+
+    @Test
+    fun episodeCardData_mapsAllSourcesAndFormatsDuration() {
+        val released = ReleasedEpisodeItem(
+            id = "e1",
+            seasonId = "sea1",
+            serieId = "s1",
+            title = "Épisode 1",
+            number = 1.0,
+            hasThumbnail = true,
+            duration = 1440.0,
+            seasonNumber = 1,
+            serieTitle = "Jujutsu Kaisen",
+            recentEpisodeCount = 3
+        ).toEpisodeCardData()
+        assertNull(released.cleanEpisodeTitle)
+        assertFalse(released.hasProgress)
+        assertEquals(3, released.recentEpisodeCount)
+
+        val resume = ResumeItem(
+            id = "e2",
+            seasonId = "sea1",
+            serieId = "s1",
+            title = "Ryômen Sukuna",
+            number = 12.5,
+            hasThumbnail = false,
+            duration = 1500.0,
+            seasonNumber = 2,
+            serieTitle = "Jujutsu Kaisen",
+            progressTime = 750.0
+        ).toEpisodeCardData()
+        assertEquals("Ryômen Sukuna", resume.cleanEpisodeTitle)
+        assertTrue(resume.hasProgress)
+        assertEquals(0.5f, resume.progressFraction, 0.001f)
+        assertEquals("12.5", resume.formattedNumber)
+
+        val detailEp = EpisodeInfo(
+            id = "e3",
+            serieId = "s1",
+            seasonId = "sea1",
+            title = "Final",
+            number = 24.0,
+            seasonNumber = 1,
+            hasThumbnail = true,
+            duration = 6300.0,
+            views = 42
+        ).toEpisodeCardData("Jujutsu Kaisen")
+        assertEquals("Jujutsu Kaisen", detailEp.serieTitle)
+        assertEquals(42L, detailEp.views)
+
+        assertEquals("24 min", formatEpisodeDuration(1440.0))
+        assertEquals("1h 45min", formatEpisodeDuration(6300.0))
+        assertEquals("1h", formatEpisodeDuration(3600.0))
+        assertEquals("", formatEpisodeDuration(0.0))
     }
 
     @Test

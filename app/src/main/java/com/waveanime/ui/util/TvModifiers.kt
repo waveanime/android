@@ -4,9 +4,12 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.view.KeyEvent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +25,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -90,3 +94,38 @@ fun Modifier.tvClickable(
     )
     .clip(shape)
     .clickable(onClick = onClick)
+
+/**
+ * Combines single-stop TV focus highlight, shape clipping, click, long-press,
+ * and Android TV remote Menu button handling for context menus.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.tvCombinedClickable(
+    shape: Shape = RoundedCornerShape(16.dp),
+    focusedScale: Float = 1.04f,
+    focusedBorderWidth: Dp = 2.5.dp,
+    focusedBorderColor: Color? = null,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+): Modifier = this
+    .tvFocusOutline(
+        shape = shape,
+        focusedScale = focusedScale,
+        focusedBorderWidth = focusedBorderWidth,
+        focusedBorderColor = focusedBorderColor
+    )
+    .onPreviewKeyEvent { keyEvent ->
+        if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+            keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_MENU
+        ) {
+            onLongClick()
+            true
+        } else {
+            false
+        }
+    }
+    .clip(shape)
+    .combinedClickable(
+        onClick = onClick,
+        onLongClick = onLongClick
+    )

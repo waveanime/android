@@ -11,8 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -29,9 +27,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.waveanime.data.model.*
+import com.waveanime.data.model.AnimeItem
+import com.waveanime.data.model.HomeResponse
 import com.waveanime.data.util.MediaUrl
+import com.waveanime.ui.components.EpisodeCard
 import com.waveanime.ui.components.WaveAsyncImage
+import com.waveanime.ui.components.toEpisodeCardData
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
 import com.waveanime.ui.util.tvFocusOutline
@@ -56,7 +57,7 @@ fun HomeScreen(
             if (listState.firstVisibleItemIndex > 0) {
                 0.96f
             } else {
-                (listState.firstVisibleItemScrollOffset / 300f).coerceIn(0f, 0.96f)
+                (listState.firstVisibleItemScrollOffset / 340f).coerceIn(0f, 0.96f)
             }
         }
     }
@@ -169,6 +170,7 @@ private fun HomeContent(
     onEpisodeClick: (String) -> Unit
 ) {
     val s = data.selections
+    val isTv = rememberIsTv()
     val seasonTitle = buildString {
         append("Saison ")
         val seasonName = MediaUrl.getSeasonName(data.currentReleaseDate?.releaseSeason)
@@ -176,7 +178,6 @@ private fun HomeContent(
         data.currentReleaseDate?.releaseYear?.let { append(" $it") }
     }.trim().ifBlank { "Saison en cours" }
 
-    val isTv = rememberIsTv()
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -200,9 +201,13 @@ private fun HomeContent(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(s.resumes, key = { it.id }) { item ->
-                            ResumeCard(
-                                item = item,
-                                onClick = { onEpisodeClick(item.id) }
+                            EpisodeCard(
+                                episode = item.toEpisodeCardData(),
+                                onPlayClick = { onEpisodeClick(item.id) },
+                                onSeriesClick = { onAnimeClick(item.serieId) },
+                                showSeriesTitleAsPrimary = true,
+                                useLargeThumbnail = false,
+                                modifier = Modifier.width(268.dp)
                             )
                         }
                     }
@@ -218,9 +223,13 @@ private fun HomeContent(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(s.releasedEpisodes, key = { it.id }) { item ->
-                            ReleasedEpisodeCard(
-                                item = item,
-                                onClick = { onEpisodeClick(item.id) }
+                            EpisodeCard(
+                                episode = item.toEpisodeCardData(),
+                                onPlayClick = { onEpisodeClick(item.id) },
+                                onSeriesClick = { onAnimeClick(item.serieId) },
+                                showSeriesTitleAsPrimary = true,
+                                useLargeThumbnail = false,
+                                modifier = Modifier.width(268.dp)
                             )
                         }
                     }
@@ -287,150 +296,6 @@ private fun Section(title: String, content: @Composable () -> Unit) {
             modifier = Modifier.padding(horizontal = 16.dp)
         )
         content()
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ResumeCard(item: ResumeItem, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
-    Card(
-        modifier = Modifier
-            .width(236.dp)
-            .tvClickable(shape = shape, onClick = onClick),
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-            ) {
-                WaveAsyncImage(
-                    url = MediaUrl.thumbnail(item.id, item.serieId, item.hasThumbnail),
-                    contentDescription = item.serieTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Reprendre",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(8.dp)
-                    )
-                }
-
-                val progressSec = item.progressTime ?: 0.0
-                if (item.duration > 0) {
-                    val remainingMin = ((item.duration - progressSec).coerceAtLeast(0.0) / 60.0).toInt()
-                    if (remainingMin > 0) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 8.dp, bottom = 12.dp)
-                        ) {
-                            Text(
-                                text = "${remainingMin}m rest.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
-                    val progress = (progressSec / item.duration).toFloat().coerceIn(0f, 1f)
-                    LinearWavyProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
-                    )
-                }
-            }
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = item.serieTitle,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Saison ${item.seasonNumber} • Ép. ${item.formattedNumber}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReleasedEpisodeCard(item: ReleasedEpisodeItem, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
-    Card(
-        modifier = Modifier
-            .width(214.dp)
-            .tvClickable(shape = shape, onClick = onClick),
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-            ) {
-                WaveAsyncImage(
-                    url = MediaUrl.thumbnail(item.id, item.serieId, item.hasThumbnail),
-                    contentDescription = item.serieTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Lire",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(8.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = item.serieTitle,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Saison ${item.seasonNumber} • Épisode ${item.formattedNumber}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
     }
 }
 
