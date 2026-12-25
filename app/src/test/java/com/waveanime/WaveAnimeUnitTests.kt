@@ -8,6 +8,7 @@ import com.waveanime.data.model.ReleasedEpisodeItem
 import com.waveanime.data.model.ResumeItem
 import com.waveanime.data.model.SerieInfo
 import com.waveanime.data.model.SeriesDetailResponse
+import com.waveanime.data.model.UserProfile
 import com.waveanime.data.model.formatEpisodeNumber
 import com.waveanime.data.util.DateFormatters
 import com.waveanime.data.util.MediaUrl
@@ -333,5 +334,41 @@ class WaveAnimeUnitTests {
     fun apiClient_mapsNetworkErrorsToFriendlyMessages() {
         assertTrue(ApiClient.toUserMessage(UnknownHostException()).contains("connexion"))
         assertTrue(ApiClient.toUserMessage(SocketTimeoutException()).contains("temps"))
+    }
+
+    @Test
+    fun auth_buildsDiscordAuthorizeUrlAndParsesProfile() {
+        val url = ApiClient.buildDiscordAuthorizeUrl()
+        assertTrue(url.startsWith("https://discord.com/oauth2/authorize?"))
+        assertTrue(url.contains("client_id=${ApiClient.DISCORD_CLIENT_ID}"))
+        assertTrue(url.contains("response_type=code"))
+        assertTrue(url.contains("scope=identify"))
+        assertTrue(ApiClient.usesExternalBrowserOAuth)
+
+        val profileJson = """
+            {
+              "id": "1234567890",
+              "username": "mathis",
+              "global_name": "Mathis",
+              "avatar": "a_abcdef123",
+              "flags": 1,
+              "locale": "fr",
+              "session_id": "sess_1",
+              "preferences": {
+                "locale": "fr",
+                "audio_lang": "jpn",
+                "subtitle_lang": "fra",
+                "skip_op": false,
+                "skip_ed": 1,
+                "skip_prev": true
+              }
+            }
+        """.trimIndent()
+        val user = json.decodeFromString<UserProfile>(profileJson)
+        assertEquals("Mathis", user.displayName)
+        assertEquals("https://cdn.discordapp.com/avatars/1234567890/a_abcdef123.gif?size=256", user.avatarUrl)
+        assertEquals("sess_1", user.sessionId)
+        assertEquals(true, user.preferences?.skipEd)
+        assertEquals(false, user.preferences?.skipOp)
     }
 }

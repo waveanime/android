@@ -1,7 +1,31 @@
+import java.io.StringReader
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+}
+
+val envPropsText = providers.fileContents(rootProject.layout.projectDirectory.file(".env.properties")).asText.orNull
+val envProps = Properties().apply {
+    if (!envPropsText.isNullOrBlank()) {
+        load(StringReader(envPropsText))
+    }
+}
+
+val localPropsText = providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.orNull
+val localProps = Properties().apply {
+    if (!localPropsText.isNullOrBlank()) {
+        load(StringReader(localPropsText))
+    }
+}
+
+fun waveConfig(key: String, defaultValue: String = ""): String {
+    val fromEnvFile = envProps.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+    val fromLocal = localProps.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+    val fromGradle = providers.gradleProperty(key).orNull?.trim()?.takeIf { it.isNotEmpty() }
+    return (fromEnvFile ?: fromLocal ?: fromGradle ?: defaultValue).replace("\"", "\\\"")
 }
 
 android {
@@ -18,6 +42,10 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "API_BASE_URL", "\"${waveConfig("WAVEANIME_API_URL", "https://waveanime.fr/api")}\"")
+        buildConfigField("String", "DISCORD_CLIENT_ID", "\"${waveConfig("WAVEANIME_DISCORD_CLIENT_ID")}\"")
+        buildConfigField("String", "DISCORD_REDIRECT_URI", "\"${waveConfig("WAVEANIME_DISCORD_REDIRECT_URI", "waveanime://auth/callback")}\"")
     }
 
     buildTypes {
@@ -33,12 +61,14 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.browser)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.ui)

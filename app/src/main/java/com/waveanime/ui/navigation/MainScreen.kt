@@ -1,6 +1,9 @@
 package com.waveanime.ui.navigation
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -33,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +45,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.waveanime.data.api.ApiClient
+import com.waveanime.data.auth.AuthCallbackBus
+import com.waveanime.data.auth.OAuthCallbackEvent
 import com.waveanime.data.model.GenreItem
 import com.waveanime.data.model.SearchAnimeItem
 import com.waveanime.data.util.MediaUrl
@@ -49,6 +56,10 @@ import com.waveanime.ui.screens.catalog.CatalogScreen
 import com.waveanime.ui.screens.catalog.CatalogViewModel
 import com.waveanime.ui.screens.detail.SeriesDetailScreen
 import com.waveanime.ui.screens.home.HomeScreen
+import com.waveanime.ui.screens.home.HomeViewModel
+import com.waveanime.ui.screens.profile.AuthViewModel
+import com.waveanime.ui.screens.profile.DiscordOAuthScreen
+import com.waveanime.ui.screens.profile.ProfileScreen
 import com.waveanime.ui.screens.watch.WatchScreen
 import com.waveanime.ui.theme.RatingStarColor
 import com.waveanime.ui.util.rememberIsTv
@@ -59,6 +70,7 @@ import java.util.Locale
 
 private sealed interface AppOverlay {
     data object Search : AppOverlay
+    data object DiscordLogin : AppOverlay
     data class SeriesDetail(val serieId: String) : AppOverlay
     data class Watch(val episodeId: String) : AppOverlay
 }
@@ -67,12 +79,69 @@ private sealed interface AppOverlay {
 @Composable
 fun MainScreen(
     searchViewModel: SearchViewModel = viewModel(),
-    catalogViewModel: CatalogViewModel = viewModel()
+    catalogViewModel: CatalogViewModel = viewModel(),
+    homeViewModel: HomeViewModel = viewModel(),
+    authViewModel: AuthViewModel = viewModel()
 ) {
     val isTv = rememberIsTv()
+    val context = LocalContext.current
 
     var selectedTab by rememberSaveable { mutableStateOf(NavItem.HOME) }
     val overlayStack = remember { mutableStateListOf<AppOverlay>() }
+    val authVersion by authViewModel.authVersion.collectAsState()
+    val pendingOAuthEvent by AuthCallbackBus.pendingEvent.collectAsState()
+
+    // Handle Discord OAuth deep link callback returning from Chrome Custom Tabs
+    LaunchedEffect(pendingOAuthEvent) {
+        when (val event = pendingOAuthEvent) {
+            is OAuthCallbackEvent.Code -> {
+                AuthCallbackBus.consume()
+                selectedTab = NavItem.PROFILE
+                authViewModel.completeDiscordOAuth(event.code)
+            }
+
+            is OAuthCallbackEvent.Error -> {
+                AuthCallbackBus.consume()
+                selectedTab = NavItem.PROFILE
+                authViewModel.reportAuthError(event.message)
+            }
+
+            null -> Unit
+        }
+    }
+
+    // Refresh home feed automatically after login/logout so resumes & suggestions sync immediately
+    LaunchedEffect(authVersion) {
+        if (authVersion > 0) {
+            homeViewModel.refresh()
+        }
+    }
+
+    fun startDiscordLogin() {
+        if (ApiClient.DISCORD_CLIENT_ID.isBlank()) {
+            authViewModel.reportAuthError("Connexion Discord non configurée (WAVEANIME_DISCORD_CLIENT_ID manquant dans .env.properties).")
+            return
+        }
+        if (ApiClient.usesExternalBrowserOAuth) {
+            val authUri = Uri.parse(ApiClient.buildDiscordAuthorizeUrl())
+            try {
+                CustomTabsIntent.Builder()
+                    .setShowTitle(true)
+                    .build()
+                    .launchUrl(context, authUri)
+            } catch (_: Exception) {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, authUri))
+                } catch (_: Exception) {
+                    authViewModel.reportAuthError("Aucun navigateur disponible pour ouvrir Discord.")
+                }
+            }
+        } else {
+            if (overlayStack.lastOrNull() != AppOverlay.DiscordLogin) {
+                overlayStack.add(AppOverlay.DiscordLogin)
+            }
+        }
+    }
 
     val searchQuery by searchViewModel.query.collectAsState()
     val searchState by searchViewModel.uiState.collectAsState()
@@ -133,6 +202,16 @@ fun MainScreen(
                     onBackClick = { popOverlay() },
                     onEpisodeClick = { epId -> pushOverlay(AppOverlay.Watch(epId)) },
                     onGenreClick = { genre -> openGenreInCatalog(genre) }
+                )
+            }
+
+            is AppOverlay.DiscordLogin -> {
+                DiscordOAuthScreen(
+                    onCodeReceived = { code ->
+                        popOverlay()
+                        authViewModel.completeDiscordOAuth(code)
+                    },
+                    onCancel = { popOverlay() }
                 )
             }
 
@@ -222,9 +301,12 @@ fun MainScreen(
                             ScreenContent(
                                 selectedItem = selectedTab,
                                 catalogViewModel = catalogViewModel,
+                                homeViewModel = homeViewModel,
+                                authViewModel = authViewModel,
                                 onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
                                 onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
-                                onSearchClick = { pushOverlay(AppOverlay.Search) }
+                                onSearchClick = { pushOverlay(AppOverlay.Search) },
+                                onOpenDiscordLogin = { startDiscordLogin() }
                             )
                         }
                     }
@@ -275,9 +357,12 @@ fun MainScreen(
                             ScreenContent(
                                 selectedItem = selectedTab,
                                 catalogViewModel = catalogViewModel,
+                                homeViewModel = homeViewModel,
+                                authViewModel = authViewModel,
                                 onAnimeClick = { pushOverlay(AppOverlay.SeriesDetail(it)) },
                                 onEpisodeClick = { pushOverlay(AppOverlay.Watch(it)) },
-                                onSearchClick = { pushOverlay(AppOverlay.Search) }
+                                onSearchClick = { pushOverlay(AppOverlay.Search) },
+                                onOpenDiscordLogin = { startDiscordLogin() }
                             )
                         }
                     }
@@ -400,9 +485,12 @@ private fun ExpressiveFloatingBottomNavigation(
 private fun ScreenContent(
     selectedItem: NavItem,
     catalogViewModel: CatalogViewModel,
+    homeViewModel: HomeViewModel,
+    authViewModel: AuthViewModel,
     onAnimeClick: (String) -> Unit,
     onEpisodeClick: (String) -> Unit,
-    onSearchClick: () -> Unit
+    onSearchClick: () -> Unit,
+    onOpenDiscordLogin: () -> Unit
 ) {
     AnimatedContent(
         targetState = selectedItem,
@@ -414,7 +502,8 @@ private fun ScreenContent(
             NavItem.HOME -> HomeScreen(
                 onAnimeClick = onAnimeClick,
                 onEpisodeClick = onEpisodeClick,
-                onSearchClick = onSearchClick
+                onSearchClick = onSearchClick,
+                viewModel = homeViewModel
             )
 
             NavItem.CATALOG -> CatalogScreen(
@@ -428,10 +517,9 @@ private fun ScreenContent(
                 description = "Crée et organise tes listes d'animes à regarder, en cours et terminés."
             )
 
-            NavItem.PROFILE -> ComingSoonScreen(
-                icon = Icons.Rounded.AccountCircle,
-                title = "Espace Compte",
-                description = "La connexion WaveAnime et la synchronisation de ta progression arrivent bientôt."
+            NavItem.PROFILE -> ProfileScreen(
+                authViewModel = authViewModel,
+                onOpenDiscordLogin = onOpenDiscordLogin
             )
         }
     }
