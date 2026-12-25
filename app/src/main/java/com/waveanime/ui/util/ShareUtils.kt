@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.browser.customtabs.CustomTabsIntent
 
 fun shareText(
     context: Context,
@@ -34,9 +35,20 @@ fun copyToClipboard(
     }
 }
 
-fun openExternalUrl(context: Context, url: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+fun openExternalUrl(context: Context, url: String): Boolean {
+    val uri = Uri.parse(url)
+    return try {
+        CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .build()
+            .launchUrl(context, uri)
+        true
     } catch (_: Exception) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 }

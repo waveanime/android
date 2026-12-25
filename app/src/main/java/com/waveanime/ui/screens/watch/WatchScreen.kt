@@ -74,6 +74,7 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.PlayerView
 import com.waveanime.data.api.ApiClient
 import com.waveanime.data.model.EpisodeDetailResponse
+import com.waveanime.data.model.UserPreferences
 import com.waveanime.data.player.AbrStrategy
 import com.waveanime.data.player.PlayerDevConfig
 import com.waveanime.data.player.PlayerDevPrefs
@@ -126,6 +127,8 @@ private data class PlayerStatsSnapshot(
 @Composable
 fun WatchScreen(
     episodeId: String,
+    userPreferences: UserPreferences? = null,
+    isSignedIn: Boolean = false,
     onBackClick: () -> Unit,
     onNextEpisodeClick: (String) -> Unit
 ) {
