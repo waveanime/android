@@ -9,8 +9,10 @@ import com.waveanime.data.model.ResumeItem
 import com.waveanime.data.model.SerieInfo
 import com.waveanime.data.model.SeriesDetailResponse
 import com.waveanime.data.model.formatEpisodeNumber
+import com.waveanime.data.util.DateFormatters
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.formatEpisodeDuration
+import com.waveanime.ui.components.formatProgressMinutes
 import com.waveanime.ui.components.toEpisodeCardData
 import com.waveanime.ui.screens.watch.formatMediaTime
 import com.waveanime.ui.screens.watch.formatTrackLabel
@@ -22,6 +24,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 class WaveAnimeUnitTests {
 
@@ -120,6 +124,26 @@ class WaveAnimeUnitTests {
         assertEquals("1h 45min", formatEpisodeDuration(6300.0))
         assertEquals("1h", formatEpisodeDuration(3600.0))
         assertEquals("", formatEpisodeDuration(0.0))
+        assertEquals("9 sur 41 min", formatProgressMinutes(540.0, 2460.0))
+    }
+
+    @Test
+    fun dateFormatters_groupDaysAndRelativeAges() {
+        val zone = ZoneOffset.UTC
+        val now = ZonedDateTime.of(2026, 12, 25, 14, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val sameDay = ZonedDateTime.of(2026, 12, 25, 9, 15, 0, 0, zone).toInstant().toEpochMilli()
+        val yesterday = ZonedDateTime.of(2026, 12, 24, 14, 12, 0, 0, zone).toInstant().toEpochMilli()
+        val twoDaysAgo = ZonedDateTime.of(2026, 12, 23, 3, 22, 0, 0, zone).toInstant().toEpochMilli()
+        val sixMonthsAgo = now - (185L * 24L * 60L * 60L * 1000L)
+
+        assertEquals("Aujourd'hui", DateFormatters.formatReleaseDayHeader(sameDay, now, zone))
+        assertEquals("Hier", DateFormatters.formatReleaseDayHeader(yesterday, now, zone))
+        assertEquals("Avant-hier", DateFormatters.formatReleaseDayHeader(twoDaysAgo, now, zone))
+        assertEquals("14:12", DateFormatters.formatReleaseHour(yesterday, zone))
+        assertEquals("03:22", DateFormatters.formatReleaseHour(twoDaysAgo, zone))
+        assertEquals("il y a 6 mois", DateFormatters.formatRelativeAge(sixMonthsAgo, now))
+        assertTrue(DateFormatters.isRecentRelease(twoDaysAgo, now))
+        assertFalse(DateFormatters.isRecentRelease(sixMonthsAgo, now))
     }
 
     @Test

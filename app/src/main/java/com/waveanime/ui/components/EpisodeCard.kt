@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.waveanime.data.model.EpisodeInfo
 import com.waveanime.data.model.ReleasedEpisodeItem
 import com.waveanime.data.model.ResumeItem
+import com.waveanime.data.util.DateFormatters
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.util.rememberIsTv
 import com.waveanime.ui.util.tvClickable
@@ -46,6 +47,7 @@ data class EpisodeCardData(
     val durationSeconds: Double,
     val progressSeconds: Double? = null,
     val views: Long? = null,
+    val releasedTimestamp: Long? = null,
     val recentEpisodeCount: Int? = null,
     val estimatedReleaseTimestamp: Long? = null,
 ) {
@@ -74,6 +76,7 @@ fun ReleasedEpisodeItem.toEpisodeCardData(): EpisodeCardData = EpisodeCardData(
     formattedNumber = formattedNumber,
     hasThumbnail = hasThumbnail,
     durationSeconds = duration,
+    releasedTimestamp = releasedTimestamp,
     recentEpisodeCount = recentEpisodeCount,
     estimatedReleaseTimestamp = estimatedReleaseTimestamp
 )
@@ -100,7 +103,8 @@ fun EpisodeInfo.toEpisodeCardData(serieTitle: String): EpisodeCardData = Episode
     hasThumbnail = hasThumbnail,
     durationSeconds = duration,
     progressSeconds = progressTime,
-    views = views
+    views = views,
+    releasedTimestamp = releasedTimestamp
 )
 
 internal fun formatEpisodeDuration(seconds: Double): String {
@@ -115,6 +119,12 @@ internal fun formatEpisodeDuration(seconds: Double): String {
     }
 }
 
+internal fun formatProgressMinutes(progressSeconds: Double, durationSeconds: Double): String {
+    val totalMin = (durationSeconds / 60.0).toInt().coerceAtLeast(1)
+    val watchedMin = (progressSeconds / 60.0).toInt().coerceIn(0, totalMin)
+    return "$watchedMin sur $totalMin min"
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EpisodeCard(
@@ -123,7 +133,7 @@ fun EpisodeCard(
     modifier: Modifier = Modifier,
     onSeriesClick: (() -> Unit)? = null,
     showSeriesTitleAsPrimary: Boolean = true,
-    useLargeThumbnail: Boolean = false,
+    showReleaseHour: Boolean = false,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -132,7 +142,7 @@ fun EpisodeCard(
     var showContextMenu by remember { mutableStateOf(false) }
     var showInfoDialog by remember { mutableStateOf(false) }
 
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = RoundedCornerShape(18.dp)
     val thumbShape = RoundedCornerShape(14.dp)
 
     fun openContextMenu() {
@@ -159,7 +169,7 @@ fun EpisodeCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Compact horizontal 16:9 thumbnail on the left
+            // Clean 16:9 thumbnail without obstructing play overlay (Web-inspired + MD3E wavy progress)
             Box(
                 modifier = Modifier
                     .width(146.dp)
@@ -171,27 +181,27 @@ fun EpisodeCard(
                         episodeId = episode.id,
                         serieId = episode.serieId,
                         hasThumbnail = episode.hasThumbnail,
-                        isLarge = useLargeThumbnail
+                        isLarge = false
                     ),
                     contentDescription = episode.cleanEpisodeTitle ?: episode.serieTitle,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Subtle bottom gradient for duration / progress legibility
+                // Subtle bottom scrim for duration / progress legibility
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(38.dp)
+                        .height(42.dp)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
                             )
                         )
                 )
 
-                // Status / multi-episode pill in top-left if relevant
+                // Top-left status pill only when encoding or multiple new episodes dropped
                 if (episode.estimatedReleaseTimestamp != null) {
                     Surface(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -226,29 +236,10 @@ fun EpisodeCard(
                     }
                 }
 
-                // Centered compact expressive play pill
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = if (episode.hasProgress) "Reprendre" else "Lire",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(6.dp)
-                    )
-                }
-
-                // Bottom-right duration / remaining time badge
+                // Bottom-right duration or "9 sur 41 min" progress badge
                 val durationBadge = remember(episode.durationSeconds, episode.progressSeconds) {
                     if (episode.hasProgress) {
-                        val remainingMin = ((episode.durationSeconds - (episode.progressSeconds ?: 0.0))
-                            .coerceAtLeast(0.0) / 60.0).toInt()
-                        if (remainingMin > 0) "${remainingMin}m rest." else formatEpisodeDuration(episode.durationSeconds)
+                        formatProgressMinutes(episode.progressSeconds ?: 0.0, episode.durationSeconds)
                     } else {
                         formatEpisodeDuration(episode.durationSeconds)
                     }
@@ -256,12 +247,12 @@ fun EpisodeCard(
                 if (durationBadge.isNotBlank()) {
                     Surface(
                         color = Color.Black.copy(alpha = 0.72f),
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(
                                 end = 6.dp,
-                                bottom = if (episode.hasProgress) 11.dp else 6.dp
+                                bottom = if (episode.hasProgress) 12.dp else 6.dp
                             )
                     ) {
                         Text(
@@ -274,7 +265,7 @@ fun EpisodeCard(
                     }
                 }
 
-                // MD3E wavy progress indicator when episode has progress
+                // MD3E wavy progress bar along the bottom edge
                 if (episode.hasProgress) {
                     LinearWavyProgressIndicator(
                         progress = { episode.progressFraction },
@@ -283,63 +274,84 @@ fun EpisodeCard(
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 6.dp, vertical = 3.dp),
                         color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.White.copy(alpha = 0.3f)
+                        trackColor = Color.White.copy(alpha = 0.32f)
                     )
                 }
             }
 
-            // Right text column
+            // Right metadata column
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = "S${episode.seasonNumber} • Ép. ${episode.formattedNumber}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1
-                )
-
-                val primaryText = if (showSeriesTitleAsPrimary) {
-                    episode.serieTitle
-                } else {
-                    episode.cleanEpisodeTitle ?: "Épisode ${episode.formattedNumber}"
-                }
-
-                Text(
-                    text = primaryText,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                val secondaryText = if (showSeriesTitleAsPrimary) {
-                    episode.cleanEpisodeTitle
-                } else {
-                    buildString {
-                        val dur = formatEpisodeDuration(episode.durationSeconds)
-                        if (dur.isNotBlank()) append(dur)
-                        episode.views?.takeIf { it > 0L }?.let { v ->
-                            if (isNotEmpty()) append(" • ")
-                            append("$v vue${if (v > 1L) "s" else ""}")
-                        }
-                    }.takeIf { it.isNotBlank() }
-                }
-
-                if (!secondaryText.isNullOrBlank()) {
+                if (showSeriesTitleAsPrimary) {
+                    // Home layout: Series Title -> "Saison X Épisode Y" (+ optional release hour)
                     Text(
-                        text = secondaryText,
+                        text = episode.serieTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Saison ${episode.seasonNumber} • Épisode ${episode.formattedNumber}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (showReleaseHour && episode.releasedTimestamp != null) {
+                        Text(
+                            text = DateFormatters.formatReleaseHour(episode.releasedTimestamp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    // Series Detail layout: "S1 E1" -> Episode Title -> "3 vues • il y a 6 mois"
+                    Text(
+                        text = "S${episode.seasonNumber} E${episode.formattedNumber}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = episode.cleanEpisodeTitle ?: "Épisode ${episode.formattedNumber}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val metaLine = remember(episode.views, episode.releasedTimestamp, episode.durationSeconds) {
+                        val parts = buildList {
+                            episode.views?.takeIf { it > 0L }?.let { v ->
+                                add("$v vue${if (v > 1L) "s" else ""}")
+                            }
+                            episode.releasedTimestamp?.let { ts ->
+                                add(DateFormatters.formatRelativeAge(ts))
+                            }
+                        }
+                        if (parts.isNotEmpty()) {
+                            parts.joinToString(" • ")
+                        } else {
+                            formatEpisodeDuration(episode.durationSeconds)
+                        }
+                    }
+                    if (metaLine.isNotBlank()) {
+                        Text(
+                            text = metaLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
-            // Overflow context menu button (mobile)
+            // Overflow context menu trigger (mobile)
             if (!isTv) {
                 IconButton(
                     onClick = { showContextMenu = true },
@@ -491,6 +503,9 @@ fun EpisodeCard(
                     val dur = formatEpisodeDuration(episode.durationSeconds)
                     if (dur.isNotBlank()) InfoRow("Durée", dur)
                     episode.views?.takeIf { it > 0L }?.let { InfoRow("Vues", "$it") }
+                    episode.releasedTimestamp?.let { ts ->
+                        InfoRow("Sortie", DateFormatters.formatRelativeAge(ts))
+                    }
                 }
             },
             confirmButton = {

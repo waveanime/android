@@ -15,7 +15,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
@@ -59,14 +59,10 @@ fun HeroCarousel(
     val useLandscapeArtwork = isTv || config.screenWidthDp >= 600
     val heroHeight = when {
         isTv -> 410.dp
-        useLandscapeArtwork -> 450.dp
-        else -> (config.screenHeightDp * 0.68f).dp.coerceIn(520.dp, 620.dp)
+        useLandscapeArtwork -> 430.dp
+        else -> (config.screenHeightDp * 0.62f).dp.coerceIn(480.dp, 560.dp)
     }
-    val cardShape = if (isTv) {
-        MaterialTheme.shapes.extraLarge
-    } else {
-        RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
-    }
+    val cardShape = MaterialTheme.shapes.extraLarge // 28dp MD3E framed card
 
     val pagerState = rememberPagerState(
         initialPage = 0,
@@ -78,7 +74,7 @@ fun HeroCarousel(
 
     val progress = remember { Animatable(0f) }
 
-    // Auto-scroll timer (do NOT key on isScrollInProgress, or animateScrollToPage cancels itself on frame 1!)
+    // Auto-scroll every 10s (keyed without isScrollInProgress so animateScrollToPage never self-cancels)
     val shouldPauseAutoScroll = isDragged || (isTv && isHeroFocused)
     LaunchedEffect(pagerState.currentPage, shouldPauseAutoScroll, heroes.size) {
         if (!shouldPauseAutoScroll && heroes.size > 1) {
@@ -116,7 +112,7 @@ fun HeroCarousel(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (isTv) Modifier.padding(horizontal = 16.dp, vertical = 8.dp) else Modifier)
+            .padding(horizontal = 16.dp)
             .height(heroHeight)
             .onFocusChanged { isHeroFocused = it.hasFocus }
             .onPreviewKeyEvent { keyEvent ->
@@ -148,7 +144,7 @@ fun HeroCarousel(
         HorizontalPager(
             state = pagerState,
             beyondViewportPageCount = 1,
-            pageSpacing = if (isTv) 16.dp else 0.dp,
+            pageSpacing = 12.dp,
             modifier = Modifier
                 .fillMaxSize()
                 .clip(cardShape)
@@ -161,8 +157,6 @@ fun HeroCarousel(
             }
             val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                 .coerceIn(-1f, 1f)
-
-            val surfaceColor = MaterialTheme.colorScheme.surface
 
             Box(
                 modifier = Modifier
@@ -181,7 +175,7 @@ fun HeroCarousel(
                         }
                     )
             ) {
-                // Artwork with subtle cinema parallax on horizontal swipe
+                // Full-bleed poster/cover with subtle parallax on swipe
                 WaveAsyncImage(
                     url = imageUrl,
                     contentDescription = hero.title,
@@ -191,169 +185,103 @@ fun HeroCarousel(
                         .graphicsLayer {
                             scaleX = 1.07f
                             scaleY = 1.07f
-                            translationX = pageOffset * 56f
+                            translationX = pageOffset * 52f
                         }
                 )
 
-                // Light top scrim for status bar & floating brand title
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(110.dp)
-                        .align(Alignment.TopCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Black.copy(alpha = 0.58f), Color.Transparent)
-                            )
-                        )
-                )
-
-                // Extra left-to-right scrim on TV/landscape for cinema readability
+                // Cinema left scrim on TV/landscape
                 if (useLandscapeArtwork) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
                                 Brush.horizontalGradient(
-                                    0.0f to surfaceColor.copy(alpha = 0.88f),
-                                    0.45f to surfaceColor.copy(alpha = 0.45f),
+                                    0.0f to Color.Black.copy(alpha = 0.8f),
+                                    0.45f to Color.Black.copy(alpha = 0.35f),
                                     0.78f to Color.Transparent
                                 )
                             )
                     )
                 }
 
-                // Multi-stop bottom gradient: top ~44% stays completely bright and unobstructed
+                // Clean bottom dark scrim leaving upper ~55% completely bright & crisp
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 0.0f to Color.Transparent,
-                                0.44f to Color.Transparent,
-                                0.72f to surfaceColor.copy(alpha = 0.72f),
-                                0.88f to surfaceColor.copy(alpha = 0.94f),
-                                1.0f to surfaceColor
+                                0.50f to Color.Transparent,
+                                0.78f to Color.Black.copy(alpha = 0.68f),
+                                1.0f to Color.Black.copy(alpha = 0.90f)
                             )
                         )
                 )
 
-                // Editorial metadata & MD3E action row
+                // Clean Web-inspired layout inside MD3E card: Title + borderless pills + 2 bottom actions
                 val isCentered = !useLandscapeArtwork
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth(if (useLandscapeArtwork) 0.62f else 1f)
+                        .fillMaxWidth(if (useLandscapeArtwork) 0.58f else 1f)
                         .align(if (isCentered) Alignment.BottomCenter else Alignment.BottomStart)
-                        .padding(
-                            start = 20.dp,
-                            end = 20.dp,
-                            bottom = 44.dp
-                        ),
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
                     horizontalAlignment = if (isCentered) Alignment.CenterHorizontally else Alignment.Start,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Metadata pills (Format, Popularity, Year, Genres)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = CircleShape
-                        ) {
-                            Text(
-                                text = MediaUrl.formatLabel(hero.format).uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-
-                        hero.score?.takeIf { it > 0.0 }?.let { score ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = CircleShape
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LocalFireDepartment,
-                                        contentDescription = "Popularité",
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "${score.toInt()}%",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
-                            }
-                        }
-
-                        hero.releaseYear?.let { year ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
-                                shape = CircleShape
-                            ) {
-                                Text(
-                                    text = "$year",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-
-                        hero.genres.take(if (isCentered) 1 else 2).forEach { genre ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f),
-                                shape = CircleShape
-                            ) {
-                                Text(
-                                    text = genre.name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
                     Text(
                         text = hero.title,
                         style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = Color.White,
                         textAlign = if (isCentered) TextAlign.Center else TextAlign.Start,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    hero.synopsis?.takeIf { it.isNotBlank() }?.let { synopsis ->
-                        Text(
-                            text = synopsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = if (isCentered) TextAlign.Center else TextAlign.Start,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    // Larger borderless progress pills right below the title (like the web card)
+                    if (heroes.size > 1) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            repeat(heroes.size) { index ->
+                                val isSelected = pagerState.currentPage == index
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(8.dp)
+                                            .width(44.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.28f))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxHeight()
+                                                .fillMaxWidth(if (shouldPauseAutoScroll) 1f else progress.value)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(8.dp)
+                                            .width(12.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.34f))
+                                            .clickable {
+                                                coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                                            }
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    // Action row: MD3E Pill CTA + Share button (mobile), visual CTA pill on TV (single focus stop)
+                    // Bottom action bar: full-width "Plus d'infos" pill + rounded square Share button
                     if (isTv) {
                         Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = CircleShape,
-                            tonalElevation = 2.dp
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = CircleShape
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
@@ -363,36 +291,42 @@ fun HeroCarousel(
                                 Icon(
                                     imageVector = Icons.Rounded.PlayArrow,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = "Voir l'anime",
+                                    text = "Plus d'infos",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
                     } else {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
                                 onClick = { onHeroClick(hero) },
                                 shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
-                                modifier = Modifier.height(48.dp)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
+                                    imageVector = Icons.Outlined.Info,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Voir l'anime",
+                                    text = "Plus d'infos",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -400,6 +334,11 @@ fun HeroCarousel(
 
                             FilledTonalIconButton(
                                 onClick = { shareHero(hero) },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                ),
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
@@ -408,49 +347,6 @@ fun HeroCarousel(
                                 )
                             }
                         }
-                    }
-                }
-            }
-        }
-
-        // Larger borderless progress pills
-        if (heroes.size > 1) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(heroes.size) { index ->
-                    val isSelected = pagerState.currentPage == index
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .height(8.dp)
-                                .width(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(if (shouldPauseAutoScroll) 1f else progress.value)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .height(8.dp)
-                                .width(10.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f))
-                                .clickable {
-                                    coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                                }
-                        )
                     }
                 }
             }

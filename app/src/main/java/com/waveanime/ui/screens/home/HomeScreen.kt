@@ -1,5 +1,6 @@
 package com.waveanime.ui.screens.home
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,16 +20,21 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.waveanime.R
 import com.waveanime.data.model.AnimeItem
 import com.waveanime.data.model.HomeResponse
+import com.waveanime.data.util.DateFormatters
 import com.waveanime.data.util.MediaUrl
 import com.waveanime.ui.components.EpisodeCard
 import com.waveanime.ui.components.WaveAsyncImage
@@ -52,111 +58,111 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     val refreshState = rememberPullToRefreshState()
 
-    val headerAlpha by remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) {
-                0.96f
-            } else {
-                (listState.firstVisibleItemScrollOffset / 340f).coerceIn(0f, 0.96f)
+    Column(modifier = modifier.fillMaxSize()) {
+        // Clean mobile top bar sitting above the framed Hero card (just like the Web app)
+        if (!isTv) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                        contentDescription = "WaveAnime",
+                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimaryContainer),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Text(
+                    text = "WaveAnime",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 21.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
-    }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        when (val uiState = state) {
-            is HomeUiState.Loading -> {
-                ContainedLoadingIndicator(modifier = Modifier.align(Alignment.Center))
-            }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (val uiState = state) {
+                is HomeUiState.Loading -> {
+                    ContainedLoadingIndicator(modifier = Modifier.align(Alignment.Center))
+                }
 
-            is HomeUiState.Error -> {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        modifier = Modifier.size(64.dp)
+                is HomeUiState.Error -> {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.WifiOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(16.dp)
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.size(64.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WifiOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                        Text(
+                            text = uiState.message,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyLarge
                         )
-                    }
-                    Text(
-                        text = uiState.message,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Button(
-                        onClick = { viewModel.fetchHome() },
-                        modifier = Modifier.tvFocusOutline(shape = CircleShape)
-                    ) {
-                        Text("Réessayer")
+                        Button(
+                            onClick = { viewModel.fetchHome() },
+                            modifier = Modifier.tvFocusOutline(shape = CircleShape)
+                        ) {
+                            Text("Réessayer")
+                        }
                     }
                 }
-            }
 
-            is HomeUiState.Success -> {
-                if (isTv) {
-                    HomeContent(
-                        data = uiState.data,
-                        listState = listState,
-                        onAnimeClick = onAnimeClick,
-                        onEpisodeClick = onEpisodeClick
-                    )
-                } else {
-                    PullToRefreshBox(
-                        state = refreshState,
-                        isRefreshing = isRefreshing,
-                        onRefresh = { viewModel.refresh() },
-                        indicator = {
-                            PullToRefreshDefaults.LoadingIndicator(
-                                state = refreshState,
-                                isRefreshing = isRefreshing,
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .statusBarsPadding()
-                                    .padding(top = 56.dp)
-                            )
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    ) {
+                is HomeUiState.Success -> {
+                    if (isTv) {
                         HomeContent(
                             data = uiState.data,
                             listState = listState,
                             onAnimeClick = onAnimeClick,
                             onEpisodeClick = onEpisodeClick
                         )
+                    } else {
+                        PullToRefreshBox(
+                            state = refreshState,
+                            isRefreshing = isRefreshing,
+                            onRefresh = { viewModel.refresh() },
+                            indicator = {
+                                PullToRefreshDefaults.LoadingIndicator(
+                                    state = refreshState,
+                                    isRefreshing = isRefreshing,
+                                    modifier = Modifier.align(Alignment.TopCenter)
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            HomeContent(
+                                data = uiState.data,
+                                listState = listState,
+                                onAnimeClick = onAnimeClick,
+                                onEpisodeClick = onEpisodeClick
+                            )
+                        }
                     }
                 }
-            }
-        }
-
-        // Pure Material You / MD3E floating header with adaptive contrast
-        if (!isTv) {
-            val headerContentColor = lerp(Color.White, MaterialTheme.colorScheme.onSurface, headerAlpha)
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = headerAlpha))
-                    .statusBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "WaveAnime",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 22.sp,
-                    color = headerContentColor
-                )
             }
         }
     }
@@ -172,17 +178,26 @@ private fun HomeContent(
     val s = data.selections
     val isTv = rememberIsTv()
     val seasonTitle = buildString {
-        append("Saison ")
+        append("Aperçu de la saison ")
         val seasonName = MediaUrl.getSeasonName(data.currentReleaseDate?.releaseSeason)
-        if (seasonName.isNotBlank()) append(seasonName)
+        if (seasonName.isNotBlank()) append(seasonName.lowercase())
         data.currentReleaseDate?.releaseYear?.let { append(" $it") }
     }.trim().ifBlank { "Saison en cours" }
+
+    val groupedNewEpisodes = remember(s.releasedEpisodes) {
+        s.releasedEpisodes.groupBy { ep ->
+            ep.releasedTimestamp?.let { DateFormatters.formatReleaseDayHeader(it) } ?: "Récents"
+        }
+    }
 
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = if (isTv) 32.dp else 112.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        contentPadding = PaddingValues(
+            top = if (isTv) 12.dp else 4.dp,
+            bottom = if (isTv) 32.dp else 116.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         if (data.heroes.isNotEmpty()) {
             item(key = "hero") {
@@ -193,44 +208,89 @@ private fun HomeContent(
             }
         }
 
+        // Continuer à regarder: Vertical list on mobile (Web-inspired), LazyRow on TV
         if (s.resumes.isNotEmpty()) {
-            item(key = "resumes") {
+            item(key = "resumes_section") {
                 Section(title = "Continuer à regarder") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(s.resumes, key = { it.id }) { item ->
-                            EpisodeCard(
-                                episode = item.toEpisodeCardData(),
-                                onPlayClick = { onEpisodeClick(item.id) },
-                                onSeriesClick = { onAnimeClick(item.serieId) },
-                                showSeriesTitleAsPrimary = true,
-                                useLargeThumbnail = false,
-                                modifier = Modifier.width(316.dp)
-                            )
+                    if (isTv) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(s.resumes, key = { it.id }) { item ->
+                                EpisodeCard(
+                                    episode = item.toEpisodeCardData(),
+                                    onPlayClick = { onEpisodeClick(item.id) },
+                                    onSeriesClick = { onAnimeClick(item.serieId) },
+                                    showSeriesTitleAsPrimary = true,
+                                    modifier = Modifier.width(316.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            s.resumes.take(4).forEach { item ->
+                                EpisodeCard(
+                                    episode = item.toEpisodeCardData(),
+                                    onPlayClick = { onEpisodeClick(item.id) },
+                                    onSeriesClick = { onAnimeClick(item.serieId) },
+                                    showSeriesTitleAsPrimary = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
+        // Nouveaux épisodes: Grouped by day in vertical list on mobile (Web-inspired), LazyRow on TV
         if (s.releasedEpisodes.isNotEmpty()) {
-            item(key = "released_episodes") {
+            item(key = "released_episodes_section") {
                 Section(title = "Nouveaux épisodes") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(s.releasedEpisodes, key = { it.id }) { item ->
-                            EpisodeCard(
-                                episode = item.toEpisodeCardData(),
-                                onPlayClick = { onEpisodeClick(item.id) },
-                                onSeriesClick = { onAnimeClick(item.serieId) },
-                                showSeriesTitleAsPrimary = true,
-                                useLargeThumbnail = false,
-                                modifier = Modifier.width(316.dp)
-                            )
+                    if (isTv) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(s.releasedEpisodes, key = { it.id }) { item ->
+                                EpisodeCard(
+                                    episode = item.toEpisodeCardData(),
+                                    onPlayClick = { onEpisodeClick(item.id) },
+                                    onSeriesClick = { onAnimeClick(item.serieId) },
+                                    showSeriesTitleAsPrimary = true,
+                                    showReleaseHour = true,
+                                    modifier = Modifier.width(316.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            groupedNewEpisodes.forEach { (dayLabel, episodes) ->
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = dayLabel,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    episodes.forEach { item ->
+                                        EpisodeCard(
+                                            episode = item.toEpisodeCardData(),
+                                            onPlayClick = { onEpisodeClick(item.id) },
+                                            onSeriesClick = { onAnimeClick(item.serieId) },
+                                            showSeriesTitleAsPrimary = true,
+                                            showReleaseHour = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -289,10 +349,11 @@ private fun HomeContent(
 
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.ExtraBold,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
         content()
@@ -305,7 +366,7 @@ private fun AnimePosterRow(
     onAnimeClick: (String) -> Unit
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(items, key = { it.id }) { item ->
@@ -318,6 +379,9 @@ private fun AnimePosterRow(
 private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     val popularityScore = item.score?.takeIf { it > 0.0 }
+    val hasNewEpisodes = remember(item.lastReleasedEpisodeTimestamp) {
+        DateFormatters.isRecentRelease(item.lastReleasedEpisodeTimestamp)
+    }
 
     Column(
         modifier = Modifier
@@ -366,6 +430,27 @@ private fun AnimePosterCard(item: AnimeItem, onClick: () -> Unit) {
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
+                    }
+                }
+
+                // Bottom banner pill when new episodes dropped recently (Web-inspired + MD3E)
+                if (hasNewEpisodes) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                    ) {
+                        Text(
+                            text = "NOUVEAUX ÉPISODES",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.sp,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
                     }
                 }
             }

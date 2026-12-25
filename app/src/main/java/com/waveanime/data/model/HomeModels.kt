@@ -74,6 +74,7 @@ data class ReleasedEpisodeItem(
     @SerialName("serie_id") val serieId: String,
     val title: String? = null,
     val number: Double = 1.0,
+    @SerialName("released_timestamp") val releasedTimestamp: Long? = null,
     @Serializable(with = FlexibleBooleanSerializer::class)
     @SerialName("has_thumbnail") val hasThumbnail: Boolean = false,
     val duration: Double = 0.0,
@@ -92,6 +93,7 @@ data class AnimeItem(
     val format: String = "serie",
     @SerialName("release_season") val releaseSeason: Int? = null,
     @SerialName("release_year") val releaseYear: Int? = null,
+    @SerialName("last_released_episode_timestamp") val lastReleasedEpisodeTimestamp: Long? = null,
     @Serializable(with = FlexibleBooleanSerializer::class)
     @SerialName("has_episodes") val hasEpisodes: Boolean = true,
     val score: Double? = null
