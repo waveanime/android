@@ -221,8 +221,7 @@ private fun HomeContent(
                                     onSeriesClick = { onAnimeClick(item.serieId) },
                                     showSeriesTitleAsPrimary = true,
                                     modifier = Modifier
-                                        .width(316.dp)
-                                        .height(104.dp)
+                                        .width(276.dp)
                                         .then(if (index == 0) Modifier.focusRequester(firstResumeFocus) else Modifier)
                                 )
                             }
@@ -232,7 +231,7 @@ private fun HomeContent(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            s.resumes.take(4).forEach { item ->
+                            s.resumes.take(2).forEach { item ->
                                 EpisodeCard(
                                     episode = item.toEpisodeCardData(),
                                     onPlayClick = { onEpisodeClick(item.id) },
@@ -266,8 +265,7 @@ private fun HomeContent(
                                     showSeriesTitleAsPrimary = true,
                                     showReleaseHour = true,
                                     modifier = Modifier
-                                        .width(316.dp)
-                                        .height(104.dp)
+                                        .width(276.dp)
                                         .then(if (index == 0) Modifier.focusRequester(firstEpisodeFocus) else Modifier)
                                 )
                             }
